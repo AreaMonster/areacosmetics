@@ -22,6 +22,7 @@ final class Storage implements AutoCloseable {
     record Result(Status status, UUID player, long balance) {}
     record Joined(long balance, long away) {}
     record Entry(long change, String reason, long time) {}
+    record Rank(UUID player, String group) {}
     record News(UUID player, long change, String reason) {}
     private interface Work<T> { T run() throws SQLException; }
 
@@ -85,6 +86,7 @@ final class Storage implements AutoCloseable {
             s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "players (uuid CHAR(36) PRIMARY KEY, name VARCHAR(32), lname VARCHAR(32), balance BIGINT NOT NULL DEFAULT 0, seen BIGINT NOT NULL DEFAULT 0)" + end);
             s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "log (id " + id + ", uuid CHAR(36) NOT NULL, amount BIGINT NOT NULL, reason VARCHAR(100) NOT NULL, ref VARCHAR(100) UNIQUE, origin CHAR(8) NOT NULL, time BIGINT NOT NULL)" + end);
             s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "settings (name VARCHAR(32) PRIMARY KEY, value VARCHAR(500) NOT NULL)" + end);
+            s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "ranks (id " + id + ", uuid CHAR(36) NOT NULL, grp VARCHAR(64) NOT NULL, ref VARCHAR(191) UNIQUE, told INT NOT NULL DEFAULT 0, time BIGINT NOT NULL)" + end);
             s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "waiting (id " + id + ", lname VARCHAR(32) NOT NULL, amount BIGINT NOT NULL, reason VARCHAR(100) NOT NULL, ref VARCHAR(100) UNIQUE)" + end);
         }
         con.commit();
@@ -260,6 +262,31 @@ final class Storage implements AutoCloseable {
             for (UUID p : news.stream().map(News::player).distinct().toList()) run("UPDATE {players} SET seen=balance WHERE uuid=?", p);
             lastRow = top;
             return news;
+        });
+    }
+
+    /** Keeps a bought rank until the player has been told, whichever server they are on. The same ref only counts once. */
+    Void rankChanged(UUID p, String group, boolean add, String ref) throws SQLException {
+        return all(() -> {
+            if (add) run((file ? "INSERT OR IGNORE" : "INSERT IGNORE") + " INTO {ranks} (uuid, grp, ref, time) VALUES (?,?,?,?)", p, cut(group, 64), cut(ref, 191), System.currentTimeMillis());
+            else run("UPDATE {ranks} SET told=1 WHERE uuid=? AND grp=? AND told=0", p, group); // refunded before they saw it
+            return null;
+        });
+    }
+
+    /** Ranks these players haven't been told about yet. Every one is handed out to one server only. */
+    List<Rank> newRanks(Collection<UUID> players) throws SQLException {
+        if (players.isEmpty()) return List.of();
+        return all(() -> {
+            record Row(long id, Rank rank) {}
+            List<Row> found = new ArrayList<>();
+            String in = "(" + "?,".repeat(players.size() - 1) + "?)";
+            try (var s = sql("SELECT id, uuid, grp FROM {ranks} WHERE told=0 AND uuid IN " + in + " ORDER BY id", players.toArray()); ResultSet r = s.executeQuery()) {
+                while (r.next()) found.add(new Row(r.getLong(1), new Rank(UUID.fromString(r.getString(2)), r.getString(3))));
+            }
+            List<Rank> out = new ArrayList<>();
+            for (Row f : found) if (run("UPDATE {ranks} SET told=1 WHERE id=? AND told=0", f.id) == 1) out.add(f.rank);
+            return out;
         });
     }
 

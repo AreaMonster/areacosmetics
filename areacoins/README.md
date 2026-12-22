@@ -5,7 +5,7 @@ One coin balance per player for the whole network. Players get coins for voting 
 
 ## Setup
 
-1. Put `release/AreaCoins-1.1.1.jar` into `plugins/` of every server and restart.
+1. Put `release/AreaCoins-1.1.2.jar` into `plugins/` of every server and restart.
 2. `/coins status` should say "stored in LuckPerms' database" everywhere. AreaCoins reads the login from
    `plugins/LuckPerms/config.yml` if LuckPerms uses MySQL or MariaDB there, and makes its own tables (`areacoins_...`).
    If it says "a file on this server", coins only count on that one server; see `storage` in `config.yml`.
@@ -30,6 +30,11 @@ The website prints a line `coins link https://... <key>`. Paste it into the cons
 database, so the others connect by themselves. Each server then asks the website every 5 seconds whether someone bought a
 rank or voted, and tells it who is online (without vanished players). Servers only call out, so nothing has to be opened.
 
+Once a bought rank arrives, the player sees a title and a chat message, on whichever server they are, or the next time they
+join. The texts are under `rank-message` in `config.yml`; a `config.yml` from an older version uses the built-in ones.
+`/coins rankmessage [player] [rank]` shows it without giving a rank. For Bedrock players, the servers also tell the website
+their Xbox ID and skin, so it can show them.
+
 The website can't run commands. It can give and take the LuckPerms groups under `website.ranks` in `config.yml` and give
 up to `website.max-coins` coins at once, nothing else.
 
@@ -51,7 +56,7 @@ Coins.get().take(player.getUniqueId(), 50, "Speed boost").thenAccept(paid -> {
 `Coins` also has `give`, `balance` and `cached` (instant, for menus), and `CoinsChangeEvent` fires when someone's coins
 change. Everything runs on the main thread. To compile against it, install the jar once
 
-    mvn install:install-file -Dfile=release/AreaCoins-1.1.1.jar -DgroupId=dev.areasurvival -DartifactId=AreaCoins -Dversion=1.1.1 -Dpackaging=jar
+    mvn install:install-file -Dfile=release/AreaCoins-1.1.2.jar -DgroupId=dev.areasurvival -DartifactId=AreaCoins -Dversion=1.1.2 -Dpackaging=jar
 
 and add it with scope `provided`:
 
@@ -59,7 +64,7 @@ and add it with scope `provided`:
 <dependency>
   <groupId>dev.areasurvival</groupId>
   <artifactId>AreaCoins</artifactId>
-  <version>1.1.1</version>
+  <version>1.1.2</version>
   <scope>provided</scope>
 </dependency>
 ```

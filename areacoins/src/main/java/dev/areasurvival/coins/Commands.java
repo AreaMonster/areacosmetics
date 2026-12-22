@@ -63,6 +63,13 @@ final class Commands implements TabExecutor {
                 return;
             }
             case "link" -> { link(s, a); return; }
+            case "rankmessage" -> {
+                Player p = a.length == 3 ? Bukkit.getPlayerExact(a[1]) : null;
+                if (p == null) { say(s, "/coins rankmessage [player] [rank] shows them the message for a bought rank, they have to be on this server"); return; }
+                plugin.thank(p, a[2].toLowerCase(Locale.ROOT));
+                say(s, "ok: shown to " + p.getName() + ". They don't get a rank from this.");
+                return;
+            }
             case "unlink" -> { plugin.linkNow(null); say(s, "The website is disconnected on all servers."); return; }
             default -> { }
         }
@@ -145,12 +152,12 @@ final class Commands implements TabExecutor {
     private void help(CommandSender s) {
         for (String l : List.of("<white>/coins give [player] [coins] [reason]", "<white>/coins take [player] [coins] [reason]", "<white>/coins set [player] [coins]",
                 "<white>/coins balance [player]</white> and <white>history [player]", "<white>/coins buy [player] [price] [command]</white>: runs the command if they can pay, {player} is the name",
-                "<white>/coins link [address] [key]</white> and <white>unlink</white>: connect the website", "<white>/coins status</white> and <white>reload")) say(s, l);
+                "<white>/coins link [address] [key]</white> and <white>unlink</white>: connect the website", "<white>/coins rankmessage [player] [rank]</white>: see the message for a bought rank", "<white>/coins status</white> and <white>reload")) say(s, l);
     }
 
     @Override public List<String> onTabComplete(CommandSender s, Command cmd, String label, String[] a) {
         if (!cmd.getName().equals("coins") || !s.hasPermission("areacoins.admin")) return List.of();
-        if (a.length == 1) return List.of("give", "take", "set", "balance", "history", "buy", "link", "unlink", "status", "reload").stream().filter(x -> x.startsWith(a[0].toLowerCase(Locale.ROOT))).toList();
+        if (a.length == 1) return List.of("give", "take", "set", "balance", "history", "buy", "link", "unlink", "rankmessage", "status", "reload").stream().filter(x -> x.startsWith(a[0].toLowerCase(Locale.ROOT))).toList();
         return a.length == 2 ? null : List.of();
     }
 }

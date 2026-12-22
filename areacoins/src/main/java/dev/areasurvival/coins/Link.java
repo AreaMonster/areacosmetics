@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.metadata.MetadataValue;
 
 import java.net.URI;
+import java.net.URL;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -98,12 +99,27 @@ final class Link {
         }));
     }
 
+    /** Java skins can be looked up by name, Bedrock ones often can't. Floodgate makes the UUID out of the Xbox ID. */
+    private static JsonObject look(Player p) {
+        JsonObject o = new JsonObject();
+        o.addProperty("xuid", Long.toUnsignedString(p.getUniqueId().getLeastSignificantBits()));
+        URL skin = p.getPlayerProfile().getTextures().getSkin();
+        if (skin != null) o.addProperty("skin", skin.getPath().substring(skin.getPath().lastIndexOf('/') + 1));
+        return o;
+    }
+
     private JsonObject body() {
         JsonObject o = new JsonObject();
         o.addProperty("server", id);
         JsonArray names = new JsonArray();
-        for (Player p : Bukkit.getOnlinePlayers()) if (!vanished(p)) names.add(p.getName());
+        JsonObject bedrock = new JsonObject();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (vanished(p)) continue;
+            names.add(p.getName());
+            if (p.getUniqueId().getMostSignificantBits() == 0) bedrock.add(p.getName(), look(p));
+        }
         o.add("players", names);
+        o.add("bedrock", bedrock);
         return o;
     }
 
@@ -139,9 +155,11 @@ final class Link {
                 String group = j.get("group").getAsString();
                 boolean add = j.get("add").getAsBoolean();
                 if (!plugin.getConfig().getStringList("website.ranks").contains(group)) { finish(job, "the group " + group + " isn't under website.ranks"); return; }
-                Ranks.change(player, group, add).whenComplete((problem, e) -> plugin.main(() -> {
-                    if (e == null && problem == null) plugin.getLogger().info("Website: " + (add ? "gave " : "took ") + group + (add ? " to " : " from ") + player + ".");
-                    finish(job, e != null ? "LuckPerms: " + e.getMessage() : problem == null ? "ok" : problem);
+                Ranks.change(player, group, add).whenComplete((r, e) -> plugin.main(() -> {
+                    if (e != null || r.problem() != null) { finish(job, e != null ? "LuckPerms: " + e.getMessage() : r.problem()); return; }
+                    plugin.getLogger().info("Website: " + (add ? "gave " : "took ") + group + (add ? " to " : " from ") + player + ".");
+                    // The rank is there, so a message that can't be stored doesn't hold anything up
+                    plugin.rankChanged(r.player(), group, add, job).whenComplete((x, bad) -> finish(job, "ok"));
                 }));
             }
             default -> finish(job, "this version of AreaCoins doesn't know that kind of job");

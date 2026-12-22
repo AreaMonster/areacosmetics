@@ -17,7 +17,7 @@ mysql:
 # Every table starts with this.
 table-prefix: areacoins_
 
-vote-url: "https://areasurvival.cedlabs.net/vote"
+vote-url: "https://www.areasurvival.net/vote"
 
 # true: also offer coins to plugins that use Vault, such as most shop plugins.
 # Leave it off where Vault already has another currency, like Prison or Survival money.
@@ -29,3 +29,17 @@ website:
   ranks: [premium, elite, ultra]
   # Most coins it can give at once
   max-coins: 100
+
+# What a player sees once a rank from the shop has arrived. If they're offline, they see it the next time they join.
+# <rank> is the name from below, <player> the player. Try it with /coins rankmessage [player] [rank]
+rank-message:
+  title: "<b><rank></b>"
+  subtitle: "<white>Thank you for supporting the server!"
+  chat:
+    - "<gray>You now have <rank>. Have fun, <player>!"
+    - "<click:run_command:/cosmetics><gray>Pick your new hats and trails: <#ffc23d><u>/cosmetics</u></click>"
+  sound: "minecraft:ui.toast.challenge_complete"
+  names:
+    premium: "<#ffb52b>Premium"
+    elite: "<#4fe3ee>Elite"
+    ultra: "<#ee7dff>Ultra"

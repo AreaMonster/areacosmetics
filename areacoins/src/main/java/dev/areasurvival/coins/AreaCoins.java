@@ -1,8 +1,12 @@
 package dev.areasurvival.coins;
 
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -17,6 +21,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -167,9 +172,30 @@ public final class AreaCoins extends JavaPlugin implements Coins, Listener {
             polling = false;
             if (e != null) return;
             run(() -> s.setting("website")).thenAccept(link::set);
+            if (!here.isEmpty()) run(() -> s.newRanks(here)).thenAccept(ranks -> {
+                for (Storage.Rank r : ranks) { Player p = Bukkit.getPlayer(r.player()); if (p != null) thank(p, r.group()); }
+            });
             balances.forEach(this::update);
             for (Storage.News n : news) { Player p = Bukkit.getPlayer(n.player()); if (p != null && n.change() > 0) tell(p, n.change(), n.reason()); }
         });
+    }
+
+    CompletableFuture<Void> rankChanged(UUID p, String group, boolean add, String ref) { Storage s = storage; return run(() -> s.rankChanged(p, group, add, ref)); }
+
+    /** Without a second argument, getString falls back to the built-in config.yml, which older installations need here. */
+    private String text(String key) { String s = getConfig().getString("rank-message." + key); return s == null ? "" : s; }
+
+    /** What a player sees when a bought rank has arrived. */
+    void thank(Player p, String group) {
+        String name = text("names." + group);
+        if (name.isEmpty()) name = group;
+        TagResolver known = TagResolver.resolver(Placeholder.component("rank", MM.deserialize(name)), Placeholder.unparsed("player", p.getName()));
+        p.showTitle(Title.title(MM.deserialize(text("title"), known), MM.deserialize(text("subtitle"), known),
+                Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(5), Duration.ofSeconds(1))));
+        for (String line : getConfig().getStringList("rank-message.chat"))
+            if (!line.contains("/cosmetics") || Bukkit.getCommandMap().getCommand("cosmetics") != null) p.sendMessage(MM.deserialize(line, known)); // not every server has them
+        String sound = text("sound");
+        if (!sound.isBlank() && Key.parseable(sound)) p.playSound(Sound.sound(Key.key(sound), Sound.Source.MASTER, .8f, 1));
     }
 
     // ------------------------------------------------------------------ players
