@@ -1,7 +1,7 @@
 name: AreaCoins
 version: '${project.version}'
 main: dev.areasurvival.coins.AreaCoins
-api-version: '26.2'
+api-version: '1.21.11'
 author: AreaMonster
 description: One coin balance per player for the whole AreaSurvival network.
 softdepend: [LuckPerms, Vault, PlaceholderAPI]

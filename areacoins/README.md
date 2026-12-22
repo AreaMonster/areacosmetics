@@ -1,11 +1,11 @@
 # AreaCoins
 
 One coin balance per player for the whole network. Players get coins for voting and spend them on cosmetics
-(AreaCosmetics) or on whatever your other plugins sell. Paper 26.2 or newer, Java 25.
+(AreaCosmetics) or on whatever your other plugins sell. Paper 1.21.11 or newer, Java 21 or newer.
 
 ## Setup
 
-1. Put `release/AreaCoins-1.1.0.jar` into `plugins/` of every server and restart.
+1. Put `release/AreaCoins-1.1.1.jar` into `plugins/` of every server and restart.
 2. `/coins status` should say "stored in LuckPerms' database" everywhere. AreaCoins reads the login from
    `plugins/LuckPerms/config.yml` if LuckPerms uses MySQL or MariaDB there, and makes its own tables (`areacoins_...`).
    If it says "a file on this server", coins only count on that one server; see `storage` in `config.yml`.
@@ -51,7 +51,7 @@ Coins.get().take(player.getUniqueId(), 50, "Speed boost").thenAccept(paid -> {
 `Coins` also has `give`, `balance` and `cached` (instant, for menus), and `CoinsChangeEvent` fires when someone's coins
 change. Everything runs on the main thread. To compile against it, install the jar once
 
-    mvn install:install-file -Dfile=release/AreaCoins-1.1.0.jar -DgroupId=dev.areasurvival -DartifactId=AreaCoins -Dversion=1.1.0 -Dpackaging=jar
+    mvn install:install-file -Dfile=release/AreaCoins-1.1.1.jar -DgroupId=dev.areasurvival -DartifactId=AreaCoins -Dversion=1.1.1 -Dpackaging=jar
 
 and add it with scope `provided`:
 
@@ -59,7 +59,7 @@ and add it with scope `provided`:
 <dependency>
   <groupId>dev.areasurvival</groupId>
   <artifactId>AreaCoins</artifactId>
-  <version>1.1.0</version>
+  <version>1.1.1</version>
   <scope>provided</scope>
 </dependency>
 ```
