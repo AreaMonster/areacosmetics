@@ -39,7 +39,7 @@ ranks:
   ultra: "<#ee7dff>Ultra"
 
 # Shown when someone clicks something they don't have. Leave empty to hide it.
-shop-url: "https://areasurvival.cedlabs.net/shop"
+shop-url: "https://www.areasurvival.net/shop"
 
 # What single items cost in coins, by the rank they belong to. Bought items are kept for good, also without a rank.
 # Needs the AreaCoins plugin and LuckPerms. 0: not for coins.
@@ -69,8 +69,15 @@ hats:
   cover-real-helmets: false
   # Can the player see their own hat (third person, inventory)?
   show-to-self: true
-  # Not allowed with /hat
-  blocked-blocks: [BARRIER, LIGHT, STRUCTURE_VOID, COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK, STRUCTURE_BLOCK, JIGSAW]
+  # The only blocks players can wear, in this order in the menu (9 per row). EMPTY leaves a gap.
+  blocks: [
+    MAGENTA_STAINED_GLASS, PINK_STAINED_GLASS, PURPLE_STAINED_GLASS, BLUE_STAINED_GLASS, CYAN_STAINED_GLASS, LIGHT_BLUE_STAINED_GLASS, GREEN_STAINED_GLASS, LIME_STAINED_GLASS, YELLOW_STAINED_GLASS,
+    ORANGE_STAINED_GLASS, RED_STAINED_GLASS, BROWN_STAINED_GLASS, BLACK_STAINED_GLASS, GRAY_STAINED_GLASS, WHITE_STAINED_GLASS, LIGHT_GRAY_STAINED_GLASS, GLASS, TINTED_GLASS,
+    BLUE_BANNER, MAGENTA_BANNER, PINK_BANNER, PURPLE_BANNER, CYAN_BANNER, WHITE_BANNER, LIME_BANNER, RED_BANNER, BROWN_BANNER,
+    GREEN_BANNER, YELLOW_BANNER, LIGHT_GRAY_BANNER, ORANGE_BANNER, GRAY_BANNER, BLACK_BANNER, LIGHT_BLUE_BANNER, OMINOUS_BANNER, EMPTY,
+    LIGHTNING_ROD, EXPOSED_LIGHTNING_ROD, WEATHERED_LIGHTNING_ROD, OXIDIZED_LIGHTNING_ROD, WAXED_LIGHTNING_ROD, WAXED_EXPOSED_LIGHTNING_ROD, WAXED_OXIDIZED_LIGHTNING_ROD, WAXED_WEATHERED_LIGHTNING_ROD, END_ROD,
+    ICE, BONE
+  ]
 
 pets:
   # How far away others can see them, in blocks

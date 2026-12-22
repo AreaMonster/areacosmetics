@@ -4,9 +4,13 @@ import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 import com.destroystokyo.paper.event.player.PlayerArmorChangeEvent;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.DyeColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.banner.Pattern;
+import org.bukkit.block.banner.PatternType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -14,11 +18,15 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BannerMeta;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Locale;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,6 +41,8 @@ final class Hats implements Listener {
     private final NamespacedKey mark;
     /** Players whose hat others are currently shown. */
     private final Set<UUID> wearing = new HashSet<>();
+    private final Map<String, ItemStack> blocks = new HashMap<>();
+    private final List<String> slots = new ArrayList<>();
 
     Hats(AreaCosmetics plugin) {
         this.plugin = plugin;
@@ -47,8 +57,8 @@ final class Hats implements Listener {
         String pick = plugin.wardrobe().pick(owner, CosmeticType.HAT);
         if (pick == null) return null;
         if (pick.startsWith(BLOCK)) {
-            Material m = Material.matchMaterial(pick.substring(BLOCK.length()));
-            return m != null && wearable(m) && plugin.catalog().ownsBlockHat(owner) ? marked(ItemStack.of(m)) : null;
+            ItemStack block = block(pick);
+            return block != null && plugin.catalog().ownsBlockHat(owner) ? marked(block) : null;
         }
         Cosmetic c = plugin.wardrobe().active(owner, CosmeticType.HAT);
         return c == null ? null : marked(item(c, withPack));
@@ -70,9 +80,47 @@ final class Hats implements Listener {
         return it;
     }
 
-    boolean wearable(Material m) {
-        return m.isBlock() && m.isItem() && !m.isAir()
-                && plugin.getConfig().getStringList("hats.blocked-blocks").stream().noneMatch(b -> b.equalsIgnoreCase(m.name()));
+    /** The blocks from config.yml in their order, null for a gap. */
+    void reload() {
+        blocks.clear();
+        slots.clear();
+        for (String name : plugin.getConfig().getStringList("hats.blocks")) {
+            if (name.equalsIgnoreCase("EMPTY")) { slots.add(null); continue; }
+            boolean ominous = name.equalsIgnoreCase("OMINOUS_BANNER");
+            Material m = ominous ? Material.WHITE_BANNER : Material.matchMaterial(name);
+            if (m == null || !m.isItem() || m.isAir()) { plugin.getLogger().warning("config.yml: there is no item \"" + name + "\" for hats.blocks"); continue; }
+            String id = BLOCK + (ominous ? "ominous_banner" : m.getKey().getKey());
+            if (blocks.putIfAbsent(id, ominous ? ominousBanner() : ItemStack.of(m)) == null) slots.add(id);
+        }
+        if (slots.size() > Menus.BLOCKS) plugin.getLogger().warning("config.yml: only the first " + Menus.BLOCKS + " of hats.blocks fit into the menu");
+    }
+
+    List<String> blocks() { return slots; }
+
+    int blockCount() { return blocks.size(); }
+
+    /** The item for "block:ice", or null if it isn't on the list. */
+    ItemStack block(String id) {
+        ItemStack it = id == null ? null : blocks.get(id);
+        return it == null ? null : it.clone();
+    }
+
+    /** Its name in the language of whoever reads it. */
+    String blockName(String id) {
+        ItemStack it = blocks.get(id);
+        return it == null ? "nothing" : "<lang:" + (id.equals(BLOCK + "ominous_banner") ? "block.minecraft.ominous_banner" : it.getType().translationKey()) + ">";
+    }
+
+    private static ItemStack ominousBanner() {
+        ItemStack it = ItemStack.of(Material.WHITE_BANNER);
+        it.editMeta(BannerMeta.class, m -> {
+            m.itemName(Component.translatable("block.minecraft.ominous_banner"));
+            m.setPatterns(List.of(new Pattern(DyeColor.CYAN, PatternType.RHOMBUS), new Pattern(DyeColor.LIGHT_GRAY, PatternType.STRIPE_BOTTOM),
+                    new Pattern(DyeColor.GRAY, PatternType.STRIPE_CENTER), new Pattern(DyeColor.LIGHT_GRAY, PatternType.BORDER),
+                    new Pattern(DyeColor.BLACK, PatternType.STRIPE_MIDDLE), new Pattern(DyeColor.LIGHT_GRAY, PatternType.HALF_HORIZONTAL),
+                    new Pattern(DyeColor.LIGHT_GRAY, PatternType.CIRCLE), new Pattern(DyeColor.BLACK, PatternType.BORDER)));
+        });
+        return it;
     }
 
     void refresh(Player owner) {
@@ -141,6 +189,4 @@ final class Hats implements Listener {
     boolean isMarked(ItemStack it) {
         return it != null && !it.isEmpty() && it.getPersistentDataContainer().has(mark, PersistentDataType.BYTE);
     }
-
-    static String blockId(Material m) { return BLOCK + m.getKey().getKey().toLowerCase(Locale.ROOT); }
 }

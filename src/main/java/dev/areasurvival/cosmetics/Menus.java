@@ -17,6 +17,9 @@ import static dev.areasurvival.cosmetics.CosmeticType.*;
 final class Menus {
     private static final int[] GRID = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43};
 
+    /** What fits into the block menu next to the way back. */
+    static final int BLOCKS = 53;
+
     private final AreaCosmetics plugin;
 
     Menus(AreaCosmetics plugin) { this.plugin = plugin; }
@@ -54,15 +57,14 @@ final class Menus {
     }
 
     private ItemStack hatIcon(Player p) {
-        String pick = plugin.wardrobe().pick(p, HAT);
-        Material block = pick != null && pick.startsWith(Hats.BLOCK) ? Material.matchMaterial(pick.substring(Hats.BLOCK.length())) : null;
-        return ItemStack.of(block != null && block.isItem() ? block : HAT.icon);
+        ItemStack block = plugin.hats().block(plugin.wardrobe().pick(p, HAT));
+        return block != null ? block : ItemStack.of(HAT.icon);
     }
 
     private String selected(Player p, CosmeticType t) {
         String pick = plugin.wardrobe().pick(p, t);
         if (pick == null) return "nothing";
-        if (pick.startsWith(Hats.BLOCK)) return pick.substring(Hats.BLOCK.length()).replace('_', ' ');
+        if (pick.startsWith(Hats.BLOCK)) return plugin.hats().blockName(pick);
         Cosmetic c = plugin.catalog().get(t, pick);
         return c == null ? "nothing" : c.name();
     }
@@ -98,19 +100,58 @@ final class Menus {
                 category(p, t);
             });
         }
-        if (t == HAT && i < GRID.length) {
+        if (t == HAT && i < GRID.length && plugin.hats().blockCount() > 0) {
             long blockPrice = plugin.shop().blockHatPrice();
-            boolean owns = plugin.catalog().ownsBlockHat(p), on = owns && pick != null && pick.startsWith(Hats.BLOCK);
-            m.set(GRID[i], Menu.item(on ? hatIcon(p) : ItemStack.of(Material.GRASS_BLOCK), (owns ? "<white>" : "<gray>") + "Any block", List.of(
-                    "<gray>Hold a block and type <white>/hat", !owns && blockPrice > 0 ? "<gray>Costs <#ffc23d>" + Shop.amount(blockPrice) : "",
-                    !owns ? locked(p, blockPrice) : on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to wear the block in your hand"), on), k -> {
-                if (!owns && blockPrice > 0 && plugin.shop().coins(p) >= blockPrice) { confirmBlockHat(p); return; }
-                if (on) plugin.wardrobe().pick(p, HAT, null); else plugin.commands().blockHat(p);
-                category(p, HAT);
+            boolean owns = plugin.catalog().ownsBlockHat(p), on = owns && plugin.hats().block(pick) != null;
+            List<String> lore = new ArrayList<>();
+            lore.add("<gray>" + plugin.hats().blockCount() + " to choose from");
+            if (on) lore.add("<gray>Selected: <white>" + plugin.hats().blockName(pick));
+            if (!plugin.catalog().ranks().isEmpty()) lore.add("<gray>Included in " + plugin.catalog().rankName(plugin.catalog().ranks().getFirst()));
+            if (!owns && blockPrice > 0) lore.add("<gray>or <#ffc23d>" + Shop.amount(blockPrice));
+            lore.add("");
+            lore.add(owns ? "<#8fd6a6>Click to choose a block" : locked(p, blockPrice));
+            m.set(GRID[i], Menu.item(on ? hatIcon(p) : ItemStack.of(Material.MAGENTA_STAINED_GLASS), (owns ? "<white>" : "<gray>") + "Block hats", lore, on), k -> {
+                if (owns) blocks(p); else if (blockPrice > 0 && plugin.shop().coins(p) >= blockPrice) confirmBlockHat(p); else lockedBlockHat(p);
             });
         }
         m.set(rows * 9 - 5, Menu.item(ItemStack.of(Material.ARROW), "<white>Back", List.of(), false), k -> main(p));
         m.open(p);
+    }
+
+    /** Only the blocks from config.yml, laid out like the list there. */
+    void blocks(Player p) {
+        if (!plugin.catalog().ownsBlockHat(p)) { lockedBlockHat(p); return; }
+        List<String> list = plugin.hats().blocks();
+        String pick = plugin.wardrobe().pick(p, HAT);
+        int rows = Math.min(6, (list.size() + 8) / 9 + (list.size() > 45 ? 0 : 1)), back = rows * 9 - 5;
+        Menu m = new Menu(rows, "<dark_green>Block hats");
+        for (int s = 0, n = 0; s < rows * 9 && n < list.size(); s++) {
+            if (s == back) continue;
+            String id = list.get(n++);
+            if (id == null) { m.set(s, null, null); continue; }
+            boolean on = id.equals(pick);
+            m.set(s, Menu.item(plugin.hats().block(id), "<white>" + plugin.hats().blockName(id), List.of(on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to wear"), on), k -> {
+                if (!plugin.catalog().ownsBlockHat(p)) { lockedBlockHat(p); return; }
+                plugin.wardrobe().pick(p, HAT, on ? null : id);
+                if (!on) {
+                    p.playSound(p, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.MASTER, .4f, 1.4f);
+                    ItemStack real = p.getInventory().getHelmet();
+                    if (!plugin.allowed(HAT)) Text.send(p, "Saved. It shows in " + plugin.worksIn(HAT) + ", not here.");
+                    else if (real != null && !real.isEmpty() && !plugin.getConfig().getBoolean("hats.cover-real-helmets")) Text.send(p, "Saved. Take your helmet off to show it.");
+                }
+                blocks(p);
+            });
+        }
+        m.set(back, Menu.item(ItemStack.of(Material.ARROW), "<white>Back", List.of(), false), k -> category(p, HAT));
+        m.open(p);
+    }
+
+    private void lockedBlockHat(Player p) {
+        p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASS, SoundCategory.MASTER, .6f, .8f);
+        long price = plugin.shop().blockHatPrice(), has = plugin.shop().coins(p);
+        String rank = plugin.catalog().ranks().isEmpty() ? null : plugin.catalog().rankName(plugin.catalog().ranks().getFirst());
+        Text.sendLink(p, "<white>Block hats</white>: " + (rank == null ? "you don't have them yet" : rank + "<gray> has them") + (price > 0 ? ", or they cost " + Shop.amount(price) + ". You have " + Shop.amount(has) : "") + ".",
+                plugin.getConfig().getString("shop-url"), price > 0 && has >= price ? "/cosmetics buy hat.block" : null);
     }
 
     private void preview(Player p, Cosmetic c) {
@@ -137,7 +178,7 @@ final class Menus {
     }
 
     void confirmBlockHat(Player p) {
-        if (plugin.shop().blockHatPrice() > 0) confirm(p, ItemStack.of(Material.GRASS_BLOCK), "/hat with any block", plugin.shop().blockHatPrice(), () -> plugin.shop().buyBlockHat(p), () -> category(p, HAT));
+        if (plugin.shop().blockHatPrice() > 0) confirm(p, ItemStack.of(Material.MAGENTA_STAINED_GLASS), "Block hats", plugin.shop().blockHatPrice(), () -> plugin.shop().buyBlockHat(p), () -> category(p, HAT));
     }
 
     private void confirm(Player p, ItemStack icon, String name, long price, Runnable yes, Runnable no) {

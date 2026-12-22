@@ -84,6 +84,7 @@ public final class AreaCosmetics extends JavaPlugin implements Listener {
         }
         allowed = now;
         catalog.reload();
+        hats.reload();
         catalog.setOverrides(sync.loadOverrides());
         pack.reload();
         refreshAll();

@@ -11,7 +11,7 @@ Paper 26.2 or newer, Java 25. LuckPerms is needed for ranks and to carry choices
 
 | | Premium | Elite | Ultra |
 |---|---|---|---|
-| Hats | Party hat, Miner's helmet, `/hat` with any block | Blossom crown, Headphones, Wizard hat, Fox ears | Crown, Halo, Laser visor, Mini beacon |
+| Hats | Party hat, Miner's helmet, 46 block hats | Blossom crown, Headphones, Wizard hat, Fox ears | Crown, Halo, Laser visor, Mini beacon |
 | Trails | Gold sparkles | Cherry petals, Flames | Stars, Galaxy, Rainbow, Music notes, Snowfall, Hearts, Soul fire |
 | Pets | | Fox, Penguin, Corgi | Baby dragon, Little robot, Blossom wisp |
 | Join beam | | | Six colours |
@@ -32,11 +32,11 @@ items are kept for good and work without a rank. Prices are under `coin-prices` 
 | Join beam | | | 600 |
 | Join message | | 150 | 300 |
 
-`/hat` with any block costs 150. Without AreaCoins nothing has a price and the menus only mention the ranks.
+The block hats cost 150 together. Without AreaCoins nothing has a price and the menus only mention the ranks.
 
 ## Setup
 
-1. Put `release/AreaCosmetics-1.1.3.jar` into `plugins/` of every Paper server and restart.
+1. Put `release/AreaCosmetics-1.1.4.jar` into `plugins/` of every Paper server and restart.
 2. In `plugins/AreaCosmetics/config.yml` set `server:` to `lobby`, `freebuild`, `festivals`, `prison`, `survival`,
    `minigames` or `pvp`. On the last three nothing is shown, but players can open the menu, choose and buy.
    Everything else can stay the same on all of them. Then `/cosmetics admin reload`.
@@ -48,13 +48,17 @@ pushing a new one, run `/cosmetics admin reload` on every server, or players get
 doesn't have it (declined, Bedrock, clients before 1.21.4) sees a normal helmet or block instead of the hat, and a
 vanilla baby animal instead of the pet.
 
+## Block hats
+
+The menu under Hats > Block hats only offers what is listed under `hats.blocks` in `config.yml`. A `config.yml` from an older
+version without that list uses the built-in one.
+
 ## Commands
 
 | Command | |
 |---|---|
 | `/cosmetics` | Menu |
-| `/hat` | Wear the block in your hand; with an empty hand it takes the hat off |
-| `/trail [name]`, `/pet [name]` | Pick directly, `off` to stop |
+| `/hat`, `/trail`, `/pet` | Open that list, or add a name to pick directly and `off` to stop |
 | `/cosmetics admin` | Switch categories on or off on this server, change ranks, turn single items off |
 | `/cosmetics admin give\|take <player> <item>` | Single items without a rank, for example `pet.fox` |
 | `/cosmetics admin clear <player>` | Take everything off someone |

@@ -45,7 +45,7 @@ final class Shop {
 
     void buyBlockHat(Player p) {
         long price = blockHatPrice();
-        if (price > 0) buy(p, "/hat with any block", "areacosmetics.hat.block", price, () -> plugin.catalog().ownsBlockHat(p), () -> plugin.menus().category(p, CosmeticType.HAT));
+        if (price > 0) buy(p, "Block hats", "areacosmetics.hat.block", price, () -> plugin.catalog().ownsBlockHat(p), () -> plugin.menus().blocks(p));
     }
 
     private void buy(Player p, String name, String permission, long price, java.util.function.BooleanSupplier owned, Runnable after) {
@@ -68,7 +68,7 @@ final class Shop {
                 }
                 if (!p.isOnline()) return;
                 p.playSound(p, Sound.ENTITY_PLAYER_LEVELUP, SoundCategory.MASTER, .6f, 1.3f);
-                Text.send(p, "<white>" + name + "</white> is yours for good. You have <#ffc23d>" + amount(coins(p)) + "</#ffc23d> left.");
+                Text.send(p, "Yours for good: <white>" + name + "</white>. You have <#ffc23d>" + amount(coins(p)) + "</#ffc23d> left.");
                 after.run();
             }));
         });

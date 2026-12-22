@@ -138,7 +138,7 @@ public final class Catalog {
         return false;
     }
 
-    /** /hat with any block belongs to the lowest rank. */
+    /** The block hats belong to the lowest rank. */
     public boolean ownsBlockHat(Player p) {
         return p.hasPermission("areacosmetics.hat.block") || !ranks.isEmpty() && hasRank(p, ranks.getFirst());
     }

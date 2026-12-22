@@ -11,7 +11,7 @@ commands:
     description: Open the cosmetics menu
     aliases: [cosmetic, cos]
   hat:
-    description: Wear the block in your hand, or take your hat off
+    description: Choose a hat
   trail:
     description: Pick a particle trail
     aliases: [trails]

@@ -5,7 +5,6 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,12 +22,7 @@ final class Commands implements TabExecutor {
         if (!(s instanceof Player p)) { Text.send(s, "Only players can do that. From the console: /cosmetics admin help"); return true; }
         if (!p.hasPermission("areacosmetics.use")) { Text.send(p, "<#ff9a90>You can't use cosmetics."); return true; }
         switch (cmd.getName()) {
-            case "hat" -> {
-                if (a.length > 0) choose(p, CosmeticType.HAT, a[0]);
-                else if (p.getInventory().getItemInMainHand().isEmpty() && plugin.wardrobe().pick(p, CosmeticType.HAT) != null) choose(p, CosmeticType.HAT, "off");
-                else if (p.getInventory().getItemInMainHand().isEmpty()) plugin.menus().category(p, CosmeticType.HAT);
-                else blockHat(p);
-            }
+            case "hat" -> { if (a.length > 0) choose(p, CosmeticType.HAT, a[0]); else plugin.menus().category(p, CosmeticType.HAT); }
             case "trail" -> { if (a.length > 0) choose(p, CosmeticType.TRAIL, a[0]); else plugin.menus().category(p, CosmeticType.TRAIL); }
             case "pet" -> { if (a.length > 0) choose(p, CosmeticType.PET, a[0]); else plugin.menus().category(p, CosmeticType.PET); }
             default -> {
@@ -45,23 +39,6 @@ final class Commands implements TabExecutor {
             }
         }
         return true;
-    }
-
-    void blockHat(Player p) {
-        ItemStack hand = p.getInventory().getItemInMainHand();
-        if (!plugin.catalog().ownsBlockHat(p)) {
-            long price = plugin.shop().blockHatPrice();
-            Text.sendLink(p, "<white>/hat</white> with any block comes with " + plugin.catalog().rankName(plugin.catalog().ranks().getFirst()) + (price > 0 ? "<gray> or costs " + Shop.amount(price) : "<gray>") + ".",
-                    plugin.getConfig().getString("shop-url"), price > 0 ? "/cosmetics buy hat.block" : null);
-            return;
-        }
-        if (hand.isEmpty()) { Text.send(p, "Hold a block first, then type <white>/hat</white>."); return; }
-        if (!plugin.hats().wearable(hand.getType())) { Text.send(p, "You can't wear that. Try a block."); return; }
-        plugin.wardrobe().pick(p, CosmeticType.HAT, Hats.blockId(hand.getType()));
-        ItemStack real = p.getInventory().getHelmet();
-        boolean covered = real != null && !real.isEmpty() && !plugin.getConfig().getBoolean("hats.cover-real-helmets");
-        Text.send(p, !plugin.allowed(CosmeticType.HAT) ? "Saved. Hats show in " + plugin.worksIn(CosmeticType.HAT) + ", not here."
-                : covered ? "Saved. Take your helmet off to show it." : "Nice hat! You keep the block. <white>/hat</white> with an empty hand takes it off.");
     }
 
     private void choose(Player p, CosmeticType t, String id) {
