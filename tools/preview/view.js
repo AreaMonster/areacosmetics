@@ -85,4 +85,4 @@ function shot({ kind, name, w, h, yaw = 25, pitch = 12, span, cy = 0, t = 1.5, w
   R.setPixelRatio(1); R.setSize(w * 2, h * 2, false); R.setClearColor(bg || 0x000000, bg ? 1 : 0); R.render(s, cam);
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g2 = c.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(canvas, 0, 0, w, h); return c.toDataURL();
 }
-window.view = { setup, shot };
+window.view = { setup, shot, texture: async src => { TEX.dispose(); TEX = await load(src); } };

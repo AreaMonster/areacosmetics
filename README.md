@@ -3,6 +3,7 @@
 Hats, particle trails, pets, join beams and join messages for the AreaSurvival network.
 Paper 26.2 or newer, Java 25. LuckPerms is needed for ranks and to carry choices between servers.
 
+![Animated](docs/animated.webp)
 ![Hats](docs/hats.png)
 ![Pets](docs/pets.png)
 
@@ -58,6 +59,8 @@ Permissions: `areacosmetics.use` (everyone), `areacosmetics.admin` (op), and one
 
 ## Good to know
 
+- Moving lights on the hats and the pets' blinking are an animated texture in the pack (`cosmetics_moving.png`, a 4 second
+  loop). The game plays it by itself, the servers do nothing for it.
 - Hats are only shown to clients and never exist as items, so they can't be dropped, traded or duplicated, and they
   give no protection. A real helmet always stays visible unless `cover-real-helmets` is on.
 - Pets have no hitbox, aren't saved with the world and can't be hurt.

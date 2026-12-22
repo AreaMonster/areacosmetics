@@ -21,6 +21,8 @@ PACK, DIST = ROOT / "pack", ROOT / "dist"
 NS = "areacosmetics"
 TEXELS = 2          # texture pixels per model pixel
 ATLAS = 512
+MOVING = 128        # size of the animated texture
+FRAMES, TICKS = 40, 2   # one loop is 4 seconds; every animation has to end where it starts
 FACES = ("north", "south", "west", "east", "up", "down")
 MIN_FORMAT, MAX_FORMAT = 46, 104   # 1.21.4 (item model definitions) to 26.4.1; 26.2 is 88, 26.3 is 97
 
@@ -57,11 +59,27 @@ C = dict(
 
 # ------------------------------------------------------------------ geometry
 
+# Top left, top right and bottom left corner of each face seen from outside; 0 = from, 1 = to
+CORNERS = {"north": ((1, 1, 0), (0, 1, 0), (1, 0, 0)), "south": ((0, 1, 1), (1, 1, 1), (0, 0, 1)), "west": ((0, 1, 0), (0, 1, 1), (0, 0, 0)),
+           "east": ((1, 1, 1), (1, 1, 0), (1, 0, 1)), "up": ((0, 1, 0), (1, 1, 0), (0, 1, 1)), "down": ((0, 0, 1), (1, 0, 1), (0, 0, 0))}
+
 class El:
-    def __init__(self, a, b, color, mat="fur", glow=0, rot=None, art=None, tone=0.0, skip=()):
+    def __init__(self, a, b, color, mat="fur", glow=0, rot=None, art=None, tone=0.0, skip=(), anim=None):
         self.a, self.b = [min(p, q) for p, q in zip(a, b)], [max(p, q) for p, q in zip(a, b)]
         self.color, self.mat, self.glow, self.rot = color, mat, glow, rot
-        self.art, self.tone, self.skip = art or {}, tone, set(skip)
+        self.art, self.tone, self.skip, self.anim = art or {}, tone, set(skip), anim
+
+    def point(self, face, fx, fy):
+        """Where a spot on a face (0..1 from its top left corner) sits in the shape."""
+        c = CORNERS[face]
+        p = [(self.b if v else self.a)[i] for i, v in enumerate(c[0])]
+        for k, f in ((1, fx), (2, fy)):
+            q = [(self.b if v else self.a)[i] for i, v in enumerate(c[k])]
+            p = [v + (w - o) * f for v, w, o in zip(p, q, [(self.b if v else self.a)[i] for i, v in enumerate(c[0])])]
+        if self.rot:
+            o, axis, ang = self.rot
+            p = [v + w for v, w in zip(rot_xyz([v - w for v, w in zip(p, o)], [ang if ax == axis else 0 for ax in "xyz"]), o)]
+        return p
 
     def size(self, face):
         x, y, z = (q - p for p, q in zip(self.a, self.b))
@@ -208,6 +226,29 @@ FACE = {"#": ("ink", 3), "o": ("#5a3a2c", 3), "w": ("#ffffff", 3), "l": ("#b9d8f
         "C": ("cream", 2), "k": ("ink", 2), "m": ("#8a4a4e", 3), "b": ("#f99bb0", 4)}
 
 
+class Face(tuple):
+    """Pixel art with eyes. Pets with one of these blink."""
+    CLOSED = {26}                                               # frames of the loop
+
+    def blink(self):
+        """x, y -> where to copy the colour from, or None for the closed lid."""
+        rows, eye, out = self[0], set("#owlWLkgGv"), {}
+        for y, row in enumerate(rows):
+            for x, ch in enumerate(row):
+                if ch in eye:
+                    step = -1 if x < len(row) / 2 else 1
+                    n = x
+                    while 0 <= n < len(row) and row[n] in eye:
+                        n += step
+                    out[x, y] = (max(0, min(len(row) - 1, n)), y)
+        ys = [y for _, y in out]
+        lid = (min(ys) + max(ys) + 1) // 2 + 1
+        for (x, y) in out:
+            if y == lid:
+                out[x, y] = None
+        return out
+
+
 def mirror(rows):
     return [r + r[::-1] for r in rows]
 
@@ -218,7 +259,50 @@ def eyes(rows, extra=None):
     for r in rows:
         half = r[::-1].replace("W", "#").replace("L", "w")
         out.append(r.replace("W", "w").replace("L", "#") + half)
-    return out, {**FACE, **(extra or {})}
+    return Face((out, {**FACE, **(extra or {})}))
+
+
+# ------------------------------------------------------------------ moving light
+
+# An animation is fn(t, (x, y, z), colour) -> colour. t runs from 0 to 1 and then starts over.
+
+def mix(a, b, k):
+    k = max(0.0, min(1.0, k))
+    return tuple(round(p + (q - p) * k) for p, q in zip(a, b))
+
+
+def lift(c, k):
+    """Brighter for k > 0, darker for k < 0."""
+    return mix(c, (255, 255, 255), k) if k > 0 else mix(c, (18, 14, 34), -k)
+
+
+def wave(v):
+    return 0.5 + 0.5 * math.cos(v * math.tau)
+
+
+def bump(v, width):
+    """1 at whole numbers, falling to 0 within width on both sides."""
+    d = abs((v + 0.5) % 1 - 0.5)
+    return max(0.0, 1 - d / width) ** 1.5
+
+
+def pulse(phase=0.0, speed=1, low=-0.35, high=0.45):
+    return lambda t, p, c: lift(c, low + (high - low) * wave(t * speed + phase))
+
+
+def sweep(d, length, strength=0.75, width=0.09, share=0.45, start=0.0):
+    """A glint that crosses the shape in direction d, then a pause."""
+    return lambda t, p, c: lift(c, strength * bump_once(((t + start) % 1) / share * 1.3 - 0.15 - (sum(a * b for a, b in zip(p, d)) / length + 0.5), width))
+
+
+def bump_once(v, width):
+    return max(0.0, 1 - abs(v) / width) ** 1.3
+
+
+def flicker(t):
+    """Restless but loops."""
+    a = t * math.tau
+    return (math.sin(a * 5) * math.sin(a * 11 + 1) + 0.6 * math.sin(a * 17 + 2) * math.sin(a * 3)) / 1.6
 
 
 # ------------------------------------------------------------------ hats
@@ -275,10 +359,10 @@ def hat_miner():
     s.box(-5.7, 6.5, -5.7, 5.7, 7.5, 5.7, "wood", "cloth")
     s.round(-2.5, 7.2, -7.2, 2.5, 11.4, -5.2, "dark", "metal")
     s.box(-1.75, 7.9, -7.8, 1.75, 10.7, -7.0, "gold", "metal")
-    s.box(-1.25, 8.4, -8.1, 1.25, 10.2, -7.7, "lamp", "glow", glow=15)
+    s.box(-1.25, 8.4, -8.1, 1.25, 10.2, -7.7, "lamp", "glow", glow=15, anim=lambda t, p, c: lift(c, 0.1 + 0.42 * flicker(t)))
     s.box(-0.5, 7.4, 5.6, 0.5, 11, 6.2, "dark", "smooth")
     s.box(-1.5, 7.0, 5.6, 1.5, 9.0, 6.8, "dark", "metal")
-    s.box(-0.4, 7.6, 6.7, 0.4, 8.2, 7.0, "#ff5a4d", "glow", glow=10)
+    s.box(-0.4, 7.6, 6.7, 0.4, 8.2, 7.0, "#ff5a4d", "glow", glow=10, anim=lambda t, p, c: lift(c, 0.35 if t * 2 % 1 < 0.5 else -0.75))
     return s
 
 
@@ -324,9 +408,20 @@ def hat_blossom():
 
 def hat_headphones():
     s = Shape()
+
+    def bar(i):
+        """One column of the equaliser: lit up to a level that bounces with the beat (2 per second)."""
+        a = (0.0, 0.31, 0.62)[i]
+
+        def f(t, p, c):
+            beat = (1 - (t * 8 + (0, 0.25, 0.5)[i]) % 1) ** 1.6
+            level = 2.75 + 3.0 * (0.25 + 0.5 * beat + 0.25 * wave(t * 3 + a))
+            return lift(c, 0.45 if p[1] > level - 0.55 else 0.15) if p[1] < level else mix(c, (30, 27, 44), 0.86)
+        return f
+    ring = lambda t, p, c: lift(c, -0.25 + 0.8 * bump(math.atan2(p[1] - 4.2, p[2]) / math.tau - t * 2, 0.22))
     s.round(-3.8, 9.2, -1.6, 3.8, 10.9, 1.6, "dark", "smooth", tone=0.3)
     s.box(-3.4, 8.6, -1.25, 3.4, 9.3, 1.25, "deep", "cloth")
-    s.box(-2.8, 10.8, -0.5, 2.8, 11.1, 0.5, "cyan", "glow", glow=15)
+    s.box(-2.8, 10.8, -0.5, 2.8, 11.1, 0.5, "cyan", "glow", glow=15, anim=lambda t, p, c: lift(c, -0.2 + 0.8 * bump(p[0] / 8 - t * 2, 0.2)))
 
     def side(k):
         n = len(s.els)
@@ -335,16 +430,16 @@ def hat_headphones():
         s.box(k * 4.9, 5.8, -1.3, k * 6.2, 8.8, 1.3, "steel", "metal")
         s.round(k * 4.4, 1.6, -2.6, k * 5.6, 6.8, 2.6, "deep", "cloth")
         s.round(k * 5.4, 1.1, -3.1, k * 7.4, 7.3, 3.1, "quartz", "smooth", r=0.6)
-        s.box(k * 7.2, 1.9, -2.3, k * 7.75, 6.5, 2.3, "cyan", "glow", glow=15)
+        s.box(k * 7.2, 1.9, -2.3, k * 7.75, 6.5, 2.3, "cyan", "glow", glow=15, anim=ring)
         s.box(k * 7.4, 2.45, -1.75, k * 8.0, 5.95, 1.75, "dark", "smooth")
-        for i, h in enumerate((1.2, 2.4, 1.7)):
-            z = -1.2 + i * 1.0
-            s.box(k * 7.9, 3.0, z, k * 8.25, 3.0 + h, z + 0.6, ("magenta", "purple", "cyan")[i], "glow", glow=15)
+        for i in range(3):
+            z = -1.25 + i * 0.95
+            s.box(k * 7.9, 2.75, z, k * 8.25, 5.75, z + 0.6, ("magenta", "purple", "cyan")[i], "glow", glow=15, tone=-0.4, anim=bar(i))
     s.both(side)
     n = len(s.els)                                              # microphone
     s.box(6.0, 1.2, -6.4, 6.6, 1.8, -2.4, "dark", "smooth")
     s.round(4.6, 0.9, -7.4, 6.6, 2.2, -6.2, "dark", "cloth", r=0.3)
-    s.box(6.55, 1.3, -7.0, 6.75, 1.8, -6.6, "magenta", "glow", glow=15)
+    s.box(6.55, 1.3, -7.0, 6.75, 1.8, -6.6, "magenta", "glow", glow=15, anim=pulse(0, 2, -0.7, 0.5))
     return s
 
 
@@ -376,7 +471,7 @@ def hat_wizard():
     s.round(-4.9, 9.0, -4.9, 4.9, 12.2, 4.9, v, "cloth", art=sides(1))
     s.box(-5.2, 9.2, -5.2, 5.2, 10.7, 5.2, "deep", "cloth")
     s.box(-1.5, 8.9, -5.75, 1.5, 11.1, -5.1, "gold", "metal")
-    s.box(-0.75, 9.5, -5.95, 0.75, 10.5, -5.6, "cyan", "gem", glow=8)
+    s.box(-0.75, 9.5, -5.95, 0.75, 10.5, -5.6, "cyan", "gem", glow=8, anim=pulse(0.2, 1, -0.2, 0.6))
     s.round(-3.8, 12.0, -3.8, 4.0, 14.7, 3.8, v, "cloth", art=sides(2), tone=0.15)
     s.round(-2.6, 14.5, -2.8, 3.6, 17.0, 2.8, v, "cloth", art=sides(3), tone=0.3)
     s.round(-1.0, 16.6, -2.0, 4.0, 18.8, 2.0, v, "cloth", tone=0.4)
@@ -384,7 +479,11 @@ def hat_wizard():
     s.round(4.2, 16.4, -1.0, 6.6, 18.7, 1.0, v, "cloth", r=0.4, tone=0.3)
     s.box(5.35, 15.4, -0.2, 5.75, 16.5, 0.2, "gold", "smooth")
     for d in ((1.7, 0.55, 0.45), (0.55, 1.7, 0.45), (0.95, 0.95, 0.65)):
-        s.box(5.55 - d[0], 14.3 - d[1], -d[2], 5.55 + d[0], 14.3 + d[1], d[2], "lamp", "glow", glow=15)
+        s.box(5.55 - d[0], 14.3 - d[1], -d[2], 5.55 + d[0], 14.3 + d[1], d[2], "lamp", "glow", glow=15, anim=pulse(0, 2, -0.25, 0.55))
+    gold_stars = lambda t, p, c: lift(c, -0.45 + 0.95 * wave(t * 2 + (p[0] * 0.37 + p[1] * 0.61 + p[2] * 0.23) // 1.7 * 0.37)) if c in (gold[6], gold[3]) else None
+    for e in s.els:
+        if any(callable(a) for a in e.art.values()):            # the embroidered stars twinkle
+            e.anim = gold_stars
     return s
 
 
@@ -449,6 +548,12 @@ def hat_crown():
     s.both(lambda k: s.box(k * 5.8, 8.6, -0.8, k * 6.25, 9.9, 0.8, "purple", "gem", glow=8))
     s.both(lambda k: [s.box(k * 5.8, 8.8, z - 0.45, k * 6.15, 9.7, z + 0.45, "quartz", "smooth") for z in (-3.0, 3.0)])
     s.box(-0.9, 8.6, 5.8, 0.9, 9.9, 6.25, "green", "gem", glow=8)
+    shine = sweep((0.62, 0.45, 0.62), 26, 0.85, 0.075)
+    for i, e in enumerate(s.els):
+        if e.color == "gold":
+            e.anim = shine
+        elif e.mat == "gem":
+            e.anim = lambda t, p, c, k=i * 0.29: lift(c, 0.95 * bump(t - k, 0.07) + 0.18 * wave(t + k) - 0.1)
     return s
 
 
@@ -456,12 +561,15 @@ def hat_halo():
     s = Shape()
 
     def ring(y0, y1, inner, outer, color, tone, glow=15):
+        def run(t, p, c):                                       # two lights chase each other around the ring
+            a = math.atan2(p[2], p[0]) / math.tau
+            return lift(c, 0.8 * bump((a - t) * 2, 0.34) - 0.12)
         L = math.tan(math.pi / 8) * outer * 2
         for ang in (0, 45):
             n = len(s.els)
             for k in (-1, 1):
-                s.box(-L / 2, y0, k * inner, L / 2, y1, k * outer, color, "glow", glow=glow, tone=tone)
-                s.box(k * inner, y0, -L / 2, k * outer, y1, L / 2, color, "glow", glow=glow, tone=tone)
+                s.box(-L / 2, y0, k * inner, L / 2, y1, k * outer, color, "glow", glow=glow, tone=tone, anim=run)
+                s.box(k * inner, y0, -L / 2, k * outer, y1, L / 2, color, "glow", glow=glow, tone=tone, anim=run)
             if ang:
                 s.turned(n, (0, y0, 0), "y", 45)
     ring(12.0, 13.3, 4.7, 6.3, "#ffb526", -0.3)
@@ -469,7 +577,7 @@ def hat_halo():
 
     def star(x, y, z, r):
         for d in ((r, r * .28, r * .28), (r * .28, r, r * .28), (r * .28, r * .28, r), (r * .5, r * .5, r * .28)):
-            s.box(x - d[0], y - d[1], z - d[2], x + d[0], y + d[1], z + d[2], "#ffe05c", "glow", glow=15)
+            s.box(x - d[0], y - d[1], z - d[2], x + d[0], y + d[1], z + d[2], "#ffe05c", "glow", glow=15, anim=pulse(x * 0.13 + y * 0.07, 2, -0.3, 0.7))
     star(-5.6, 14.3, -3.8, 1.5); star(5.9, 11.0, -3.0, 1.0); star(4.4, 14.6, 4.0, 1.2); star(-4.8, 10.8, 4.4, 0.8)
     return s
 
@@ -485,8 +593,15 @@ def hat_visor():
         k = (x + y) % 13
         lift = 0.75 if k in (3, 4) else 0.35 if k == 6 else 0.22 if y == 0 else -0.12 if y == h - 1 else 0
         return tuple(round(v + (255 - v) * lift) if lift > 0 else round(v * (1 + lift)) for v in col)
+    def flow(t, p, col):                                        # colours drift sideways, a scan line runs across
+        u = ((p[0] + 4.75) / 19 + t) % 1 * 3
+        i = int(u)
+        base = mix((a, b, c)[i], (a, b, c)[(i + 1) % 3], u - i)
+        scan = bump_once((4.75 - p[0]) / 9.5 - (t * 2 % 1) * 1.5 + 0.2 + (p[1] - 3.6) * 0.06, 0.13)
+        return lift(base, 0.85 * scan + (0.18 if p[1] > 4.5 else 0 if p[1] > 3 else -0.12))
+    side_light = lambda t, p, col: lift(col, -0.35 + 0.95 * bump(p[2] / 9 - t * 2, 0.28))
     s.round(-5.5, 2.6, -6.2, 5.5, 6.4, -4.6, "dark", "smooth", r=0.5)
-    s.box(-4.75, 3.25, -6.65, 4.75, 5.75, -6.1, "cyan", "glow", glow=15, art={"north": neon, "up": neon, "down": neon})
+    s.box(-4.75, 3.25, -6.65, 4.75, 5.75, -6.1, "cyan", "glow", glow=15, art={"north": neon, "up": neon, "down": neon}, anim=flow)
     s.box(-5.25, 3.6, -6.4, -4.7, 5.4, -5.6, "magenta", "glow", glow=15).box(4.7, 3.6, -6.4, 5.25, 5.4, -5.6, "cyan", "glow", glow=15)
     s.box(-1.2, 2.2, -6.3, 1.2, 3.0, -5.0, "dark", "smooth", tone=0.4)
     s.box(-3.5, 6.1, -5.9, 3.5, 6.9, -4.8, "dark", "smooth", tone=0.5)
@@ -494,12 +609,12 @@ def hat_visor():
     def side(k):
         col = "cyan" if k > 0 else "magenta"
         s.box(k * 4.6, 3.3, -5.4, k * 5.4, 5.7, 3.2, "dark", "smooth")
-        s.box(k * 5.3, 4.25, -4.6, k * 5.6, 4.75, 0.4, col, "glow", glow=15)
+        s.box(k * 5.3, 4.25, -4.6, k * 5.6, 4.75, 0.4, col, "glow", glow=15, anim=side_light)
         s.round(k * 4.6, 2.4, -0.2, k * 6.3, 6.4, 3.8, "dark", "metal", r=0.5)
-        s.box(k * 6.2, 3.4, 0.8, k * 6.5, 5.4, 2.8, col, "glow", glow=15)
+        s.box(k * 6.2, 3.4, 0.8, k * 6.5, 5.4, 2.8, col, "glow", glow=15, anim=pulse(0, 2, -0.3, 0.5))
         n = len(s.els)
         s.box(k * 5.2, 6.0, 1.4, k * 5.8, 9.8, 2.2, "dark", "metal")
-        s.box(k * 5.1, 9.6, 1.3, k * 5.9, 10.4, 2.3, col, "glow", glow=15)
+        s.box(k * 5.1, 9.6, 1.3, k * 5.9, 10.4, 2.3, col, "glow", glow=15, anim=pulse(0.5 if k > 0 else 0, 2, -0.6, 0.6))
         s.turned(n, (k * 5.5, 6, 1.8), "x", 22.5)
     s.both(side)
     s.box(-4.6, 3.6, 4.6, 4.6, 5.4, 5.2, "dark", "cloth").box(-5.2, 3.6, 3.0, -4.6, 5.4, 5.2, "dark", "cloth").box(4.6, 3.6, 3.0, 5.2, 5.4, 5.2, "dark", "cloth")
@@ -513,6 +628,8 @@ def hat_visor():
 
 def hat_beacon():
     s = Shape()
+    rise = lambda t, p, c: lift(c, 0.85 * bump((p[1] - 12) / 6 - t * 3, 0.36) - 0.22)
+    beat = lambda t, p, c: lift(c, -0.25 + 0.7 * wave(t * 3 + 0.1))
     s.box(-4.5, 8.4, -4.5, 4.5, 9.3, 4.5, "quartz", "stone")
     s.box(-3.8, 9.2, -3.8, 3.8, 10.2, 3.8, "obsidian", "stone")
     for x in (-1, 1):
@@ -526,14 +643,14 @@ def hat_beacon():
     for z in (-1, 1):
         s.box(-3.4, 10.7, z * 3.75, 3.4, 16.0, z * 3.76, "ice", "glass", skip=("up", "down", "east", "west"))
         s.box(z * 3.75, 10.7, -3.4, z * 3.76, 16.0, 3.4, "ice", "glass", skip=("up", "down", "north", "south"))
-    s.round(-2.0, 10.8, -2.0, 2.0, 14.8, 2.0, "#4fe0ff", "glow", r=0.5, glow=15, tone=-0.5)
+    s.round(-2.0, 10.8, -2.0, 2.0, 14.8, 2.0, "#4fe0ff", "glow", r=0.5, glow=15, tone=-0.5, anim=beat)
     n = len(s.els)
-    s.box(-1.7, 11.1, -1.7, 1.7, 14.5, 1.7, "#b5f7ff", "glow", glow=15)
+    s.box(-1.7, 11.1, -1.7, 1.7, 14.5, 1.7, "#b5f7ff", "glow", glow=15, anim=beat)
     s.turned(n, (0, 12.8, 0), "y", 45)
     for y0, y1, r, c in ((14.6, 19.0, 1.0, "#a5f4ff"), (19.0, 22.5, 0.75, "#7debff"), (22.5, 25.0, 0.5, "#4fdcfa")):
-        s.box(-r, y0, -r, r, y1, r, c, "glow", glow=15)
+        s.box(-r, y0, -r, r, y1, r, c, "glow", glow=15, tone=-0.6, anim=rise)
     for i, (x, y, z, r) in enumerate(((1.9, 18, -1.6, .4), (-1.9, 20.4, .8, .45), (1.3, 23, 1.4, .35), (-1.2, 25.6, -.6, .4), (.5, 26.8, .5, .3))):
-        s.box(x - r, y - r, z - r, x + r, y + r, z + r, "cyan", "glow", glow=15)
+        s.box(x - r, y - r, z - r, x + r, y + r, z + r, "cyan", "glow", glow=15, anim=pulse(-y / 6, 3, -0.55, 0.7))
     return s
 
 
@@ -728,20 +845,21 @@ def pet_robot():
     b.round(-3.5, 4, -2.5, 3.5, 9, 3, "quartz", "smooth", r=0.5, art={n: panel for n in ("west", "east", "south")})
     b.box(-3.7, 6.0, -2.2, 3.7, 6.7, 2.7, "gold", "metal")
     b.round(-1.75, 5.0, -3.25, 1.75, 8.25, -2.25, "dark", "metal", r=0.25)
-    b.box(-1.0, 5.75, -3.5, 1.0, 7.5, -3.1, "cyan", "glow", glow=15)
+    b.box(-1.0, 5.75, -3.5, 1.0, 7.5, -3.1, "cyan", "glow", glow=15, anim=pulse(0, 1, -0.3, 0.45))
     b.round(-1.9, 8.8, -1.6, 1.9, 9.8, 1.8, "dark", "metal", r=0.3)
     b.round(-2.3, 2.9, -1.9, 2.3, 4.2, 2.3, "dark", "metal", r=0.3).box(-1.7, 2.2, -1.4, 1.7, 3.0, 1.8, "gold", "metal")
     for y, r, c in ((1.2, 1.3, "#dffcff"), (0.3, 0.95, "cyan"), (-0.7, 0.55, "#3fc4ee")):
-        b.box(-r, y, -r + 0.2, r, y + 1.0, r + 0.2, c, "glow", glow=15)
+        b.box(-r, y, -r + 0.2, r, y + 1.0, r + 0.2, c, "glow", glow=15, anim=lambda t, p, c: lift(c, 0.15 + 0.5 * flicker(t + p[1] * 0.025) + 0.3 * bump(p[1] / 3 + t * 8, 0.4)))
     b.round(-2.2, 4.8, 2.8, 2.2, 8.4, 4.4, "green", "metal", r=0.4).box(-1.2, 5.6, 4.3, -0.4, 7.6, 4.6, "cyan", "glow", glow=12).box(0.4, 5.6, 4.3, 1.2, 7.6, 4.6, "magenta", "glow", glow=12)
+    wink = lambda t, p, c: (c if abs(p[1] - 13.2) < 0.36 else (52, 47, 74)) if int(t * FRAMES) in Face.CLOSED else None
     h = p.part("head", "head", (0, 9.8, 0))
     h.round(-5, 9.6, -4, 5, 16.6, 3.5, "quartz", "smooth", r=1.0)
     h.box(-4.0, 16.4, -3.0, 4.0, 17.1, 2.5, "quartz", "smooth", tone=0.6)
     h.round(-4.25, 10.5, -4.6, 4.25, 15.75, -3.6, "ink", "smooth", r=0.25, art={"north": lambda x, y, w, hh, o: ramp("#4a4668")[4] if x + y in (4, 5, 8) else None})
-    h.both(lambda k: h.box(k * 2.2 - 0.95, 12.3, -4.95, k * 2.2 + 0.95, 14.6, -4.55, "cyan", "glow", glow=15, tone=0.2).box(k * 2.2 - 0.5 + 0.55, 13.6, -5.05, k * 2.2 + 0.7, 14.3, -4.9, "white", "glow", glow=15, tone=1))
+    h.both(lambda k: h.box(k * 2.2 - 0.95, 12.3, -4.95, k * 2.2 + 0.95, 14.6, -4.55, "cyan", "glow", glow=15, tone=0.2, anim=wink).box(k * 2.2 - 0.5 + 0.55, 13.6, -5.05, k * 2.2 + 0.7, 14.3, -4.9, "white", "glow", glow=15, tone=1, anim=wink))
     h.box(-0.9, 11.4, -4.9, 0.9, 11.85, -4.55, "cyan", "glow", glow=15).box(-1.3, 11.75, -4.9, -0.8, 12.2, -4.55, "cyan", "glow", glow=15).box(0.8, 11.75, -4.9, 1.3, 12.2, -4.55, "cyan", "glow", glow=15)
     h.both(lambda k: h.box(k * 3.3 - 0.55, 11.5, -4.8, k * 3.3 + 0.55, 11.95, -4.55, "magenta", "glow", glow=12))
-    h.both(lambda k: h.round(k * 4.8, 11.2, -1.9, k * 6.0, 15.0, 1.9, "gold", "metal", r=0.4).box(k * 5.9, 12.1, -1.0, k * 6.4, 14.1, 1.0, "magenta", "glow", glow=15))
+    h.both(lambda k: h.round(k * 4.8, 11.2, -1.9, k * 6.0, 15.0, 1.9, "gold", "metal", r=0.4).box(k * 5.9, 12.1, -1.0, k * 6.4, 14.1, 1.0, "magenta", "glow", glow=15, anim=pulse(0.5, 1, -0.3, 0.45)))
     h.box(-0.6, 17.0, -0.8, 0.6, 18.4, 0.4, "dark", "metal")
     sp = p.part("propeller", "spin", (0, 18.6, -0.2))
     sp.round(-1.0, 18.2, -1.2, 1.0, 19.5, 0.8, "gold", "metal", r=0.3)
@@ -787,6 +905,7 @@ def pet_wisp():
                     return base(x, y, w, h, o)
                 c, t = key[ch]
                 return ramp(C.get(c, c))[t]
+            f.face = face
             n["north"] = f
         s.box(x0 + r, y0 + r, z0, x1 - r, y1 - r, z1, "blossom", "smooth", glow=5, art=n)
         s.box(x0, y0 + r, z0 + r, x1, y1 - r, z1 - r, "blossom", "smooth", glow=5, art=wide)
@@ -837,10 +956,17 @@ def inside(e, face, others):
     return any(o is not e and o.rot == e.rot and o.mat != "glass" and all(o.a[i] <= a[i] + 1e-6 and o.b[i] >= b[i] - 1e-6 for i in range(3)) for o in others)
 
 
+def face_of(e, face):
+    """The pixel art with eyes on this side, also if it is painted over a blend."""
+    art = e.art.get(face)
+    return art if isinstance(art, Face) else getattr(art, "face", None)
+
+
 class Builder:
     def __init__(self):
         self.img = Image.new("RGBA", (ATLAS, ATLAS), (0, 0, 0, 0))
-        self.jobs, self.models, self.count = [], {}, 0
+        self.frames = [Image.new("RGBA", (MOVING, MOVING), (0, 0, 0, 0)) for _ in range(FRAMES)]
+        self.models, self.count = {}, 0
 
     def add(self, name, shape, shift, display=None, share=None):
         """shift maps shape space to model space. share: reuse the painted faces of these boxes."""
@@ -861,19 +987,65 @@ class Builder:
 
     uv = {}
 
-    def pack(self):
-        items = sorted(self.uv.values(), key=lambda v: (-v[1], -v[0], v[4]))
+    @staticmethod
+    def moves(v):
+        return v[2].anim is not None or face_of(v[2], v[3]) is not None
+
+    @staticmethod
+    def place(items, size):
+        """Rows of falling height. Returns the rows used."""
         x = y = row = 0
         for v in items:
             w, h = v[0], v[1]
-            if x + w > ATLAS:
+            if x + w > size:
                 x, y, row = 0, y + row, 0
-            if y + h > ATLAS:
-                raise SystemExit("texture is full, raise ATLAS")
-            paint(self.img, x, y, w, h, v[2], v[3], v[4] * 7919 + 17)
+            if y + h > size:
+                raise SystemExit("texture is full, raise ATLAS or MOVING")
             v += [x, y]
             x, row = x + w, max(row, h)
-        self.used = y + row
+        return y + row
+
+    def pack(self):
+        """Paints every face once. Faces that never change go to the big texture, the others get FRAMES pictures."""
+        still, moving = [], []
+        for v in sorted(self.uv.values(), key=lambda v: (-v[1], -v[0], v[4])):
+            w, h, e, f, n = v
+            img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            paint(img, 0, 0, w, h, e, f, n * 7919 + 17)
+            seq = self.animate(img, e, f) if self.moves(v) else None
+            if seq and any(q.tobytes() != img.tobytes() for q in seq):
+                moving.append((v, seq))
+            else:
+                still.append((v, img))
+        self.used = self.place([v for v, _ in still], ATLAS)
+        self.used_moving = self.place([v for v, _ in moving], MOVING)
+        for v, img in still:
+            self.img.paste(img, (v[5], v[6]))
+            v.append("0")
+        for v, seq in moving:
+            for frame, img in zip(self.frames, seq):
+                frame.paste(img, (v[5], v[6]))
+            v.append("1")
+
+    @staticmethod
+    def animate(img, e, face):
+        w, h = img.size
+        out = []
+        art = face_of(e, face)
+        lid = art.blink() if art else {}
+        at = {(x, y): e.point(face, (x + 0.5) / w, (y + 0.5) / h) for x in range(w) for y in range(h)} if e.anim else {}
+        for n in range(FRAMES):
+            q = img.copy()
+            if n in Face.CLOSED:
+                for (x, y), src in lid.items():
+                    q.putpixel((x, y), img.getpixel(src) if src else ramp(C["ink"])[3] + (255,))
+            for (x, y), p in at.items():
+                old = q.getpixel((x, y))
+                new = e.anim(n / FRAMES, p, old[:3]) if old[3] else None
+                if new:
+                    q.putpixel((x, y), tuple(new) + (255,))
+            out.append(q)
+        return out
 
     def json(self, name):
         els, shift, display = self.models[name]
@@ -888,12 +1060,15 @@ class Builder:
                 j["light_emission"] = e.glow
             j["faces"] = {}
             for f, key in faces.items():
-                w, h, _, _, _, x, y = self.uv[key]
-                k = 16 / ATLAS
-                j["faces"][f] = {"uv": [r(x * k), r(y * k), r((x + w) * k), r((y + h) * k)], "texture": "#0"}
+                w, h, _, _, _, x, y, texture = self.uv[key]
+                k = 16 / (ATLAS if texture == "0" else MOVING)
+                j["faces"][f] = {"uv": [r(x * k), r(y * k), r((x + w) * k), r((y + h) * k)], "texture": "#" + texture}
             if j["faces"]:
                 out.append(j)
-        return {"textures": {"0": f"{NS}:item/cosmetics", "particle": f"{NS}:item/cosmetics"}, "gui_light": "side", "display": display, "elements": out}
+        textures = {"0": f"{NS}:item/cosmetics", "particle": f"{NS}:item/cosmetics"}
+        if any(q["texture"] == "#1" for j in out for q in j["faces"].values()):
+            textures["1"] = f"{NS}:item/cosmetics_moving"
+        return {"textures": textures, "gui_light": "side", "display": display, "elements": out}
 
 
 def rot_xyz(p, deg):
@@ -966,6 +1141,11 @@ def main():
     a = PACK / "assets" / NS
     (a / "textures/item").mkdir(parents=True)
     b.img.save(a / "textures/item/cosmetics.png")
+    strip = Image.new("RGBA", (MOVING, MOVING * FRAMES))
+    for i, frame in enumerate(b.frames):
+        strip.paste(frame, (0, i * MOVING))
+    strip.save(a / "textures/item/cosmetics_moving.png", optimize=True)
+    write(a / "textures/item/cosmetics_moving.png.mcmeta", {"animation": {"frametime": TICKS, "interpolate": True}})
     for name in b.models:
         write(a / f"models/{name}.json", b.json(name))
         write(a / f"items/{name}.json", {"model": {"type": "minecraft:model", "model": f"{NS}:{name}"}})
@@ -987,7 +1167,7 @@ def main():
             z.writestr(info, f.read_bytes())
     for name in b.models:
         print(f"{name:22} {len(b.json(name)['elements']):3} boxes")
-    print(f"texture {ATLAS}x{ATLAS}, {b.used} rows used; zip {out.stat().st_size // 1024} KB; problems: {problems or 'none'}")
+    print(f"texture {ATLAS}x{ATLAS}, {b.used} rows used; animated {MOVING}x{MOVING}x{FRAMES}, {b.used_moving} rows used; zip {out.stat().st_size // 1024} KB; problems: {problems or 'none'}")
     if problems:
         raise SystemExit(1)
 
