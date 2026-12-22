@@ -4,7 +4,7 @@ main: dev.areasurvival.coins.AreaCoins
 api-version: '26.2'
 author: AreaMonster
 description: One coin balance per player for the whole AreaSurvival network.
-softdepend: [Vault, PlaceholderAPI]
+softdepend: [LuckPerms, Vault, PlaceholderAPI]
 
 commands:
   coins:

@@ -18,6 +18,16 @@ servers:
   prison:
     name: Prison
     allow: [hats, trails]
+  # Nothing is shown on these. Players can still open the menu there, choose and buy.
+  survival:
+    name: Survival
+    allow: []
+  minigames:
+    name: Minigames
+    allow: []
+  pvp:
+    name: PvP
+    allow: []
 
 # Worlds on this server where nothing is shown.
 disabled-worlds: []

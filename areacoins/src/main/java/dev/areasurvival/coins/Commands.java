@@ -59,8 +59,11 @@ final class Commands implements TabExecutor {
                 long t = System.nanoTime();
                 plugin.balanceNow(new UUID(0, 0));
                 say(s, "Coins are stored in " + plugin.place() + ". It answered in " + (System.nanoTime() - t) / 1_000_000 + " ms.");
+                say(s, "Website: " + plugin.link().describe() + ".");
                 return;
             }
+            case "link" -> { link(s, a); return; }
+            case "unlink" -> { plugin.linkNow(null); say(s, "The website is disconnected on all servers."); return; }
             default -> { }
         }
         if (a.length < 2) { help(s); return; }
@@ -88,6 +91,17 @@ final class Commands implements TabExecutor {
             }
             default -> help(s);
         }
+    }
+
+    /** /coins link address key: kept in the database, so one server is enough. Console only, because chat commands end up in the log. */
+    private void link(CommandSender s, String[] a) throws Exception {
+        if (a.length == 1) { say(s, "Website: " + plugin.link().describe() + "."); return; }
+        if (s instanceof Player) { say(s, "Do that in the console, otherwise the key ends up in the server log."); return; }
+        String url = a[1].replaceFirst("/+$", ""), wrong = Link.check(url);
+        if (wrong != null) { say(s, "failed: " + wrong); return; }
+        if (a.length != 3 || !a[2].matches("[A-Za-z0-9_-]{20,200}")) { say(s, "failed: that isn't the whole key. Copy the line from the website again: coins link [address] [key]"); return; }
+        plugin.linkNow(url + " " + a[2]);
+        say(s, "Saved for all servers. In a few seconds, coins status shows whether it works.");
     }
 
     /** /coins give name 10 [reason] [#ref]: something with the same ref is only paid once, so the website can safely ask twice. */
@@ -131,12 +145,12 @@ final class Commands implements TabExecutor {
     private void help(CommandSender s) {
         for (String l : List.of("<white>/coins give [player] [coins] [reason]", "<white>/coins take [player] [coins] [reason]", "<white>/coins set [player] [coins]",
                 "<white>/coins balance [player]</white> and <white>history [player]", "<white>/coins buy [player] [price] [command]</white>: runs the command if they can pay, {player} is the name",
-                "<white>/coins status</white> and <white>reload")) say(s, l);
+                "<white>/coins link [address] [key]</white> and <white>unlink</white>: connect the website", "<white>/coins status</white> and <white>reload")) say(s, l);
     }
 
     @Override public List<String> onTabComplete(CommandSender s, Command cmd, String label, String[] a) {
         if (!cmd.getName().equals("coins") || !s.hasPermission("areacoins.admin")) return List.of();
-        if (a.length == 1) return List.of("give", "take", "set", "balance", "history", "buy", "status", "reload").stream().filter(x -> x.startsWith(a[0].toLowerCase(Locale.ROOT))).toList();
+        if (a.length == 1) return List.of("give", "take", "set", "balance", "history", "buy", "link", "unlink", "status", "reload").stream().filter(x -> x.startsWith(a[0].toLowerCase(Locale.ROOT))).toList();
         return a.length == 2 ? null : List.of();
     }
 }

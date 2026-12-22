@@ -84,6 +84,7 @@ final class Storage implements AutoCloseable {
         try (var s = con.createStatement()) {
             s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "players (uuid CHAR(36) PRIMARY KEY, name VARCHAR(32), lname VARCHAR(32), balance BIGINT NOT NULL DEFAULT 0, seen BIGINT NOT NULL DEFAULT 0)" + end);
             s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "log (id " + id + ", uuid CHAR(36) NOT NULL, amount BIGINT NOT NULL, reason VARCHAR(100) NOT NULL, ref VARCHAR(100) UNIQUE, origin CHAR(8) NOT NULL, time BIGINT NOT NULL)" + end);
+            s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "settings (name VARCHAR(32) PRIMARY KEY, value VARCHAR(500) NOT NULL)" + end);
             s.execute("CREATE TABLE IF NOT EXISTS " + prefix + "waiting (id " + id + ", lname VARCHAR(32) NOT NULL, amount BIGINT NOT NULL, reason VARCHAR(100) NOT NULL, ref VARCHAR(100) UNIQUE)" + end);
         }
         con.commit();
@@ -259,6 +260,17 @@ final class Storage implements AutoCloseable {
             for (UUID p : news.stream().map(News::player).distinct().toList()) run("UPDATE {players} SET seen=balance WHERE uuid=?", p);
             lastRow = top;
             return news;
+        });
+    }
+
+    /** Settings that all servers share. */
+    String setting(String name) throws SQLException { return all(() -> (String) one("SELECT value FROM {settings} WHERE name=?", name)); }
+
+    Void setting(String name, String value) throws SQLException {
+        return all(() -> {
+            run("DELETE FROM {settings} WHERE name=?", name);
+            if (value != null) run("INSERT INTO {settings} (name, value) VALUES (?,?)", name, value);
+            return null;
         });
     }
 

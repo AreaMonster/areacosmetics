@@ -38,12 +38,14 @@ public final class AreaCoins extends JavaPlugin implements Coins, Listener {
     private final Map<UUID, Long> cache = new ConcurrentHashMap<>();
     private ExecutorService thread;
     private Storage storage;
+    private Link link;
     private String place = "";
     private boolean polling, failing;
 
     @Override public void onEnable() {
         saveDefaultConfig();
         thread = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "AreaCoins database"); t.setDaemon(true); return t; });
+        link = new Link(this);
         connect();
         Bukkit.getServicesManager().register(Coins.class, this, this, ServicePriority.Normal);
         Commands c = new Commands(this);
@@ -53,6 +55,7 @@ public final class AreaCoins extends JavaPlugin implements Coins, Listener {
         if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) hook("PlaceholderAPI", () -> new Placeholders(this).register());
         if (getConfig().getBoolean("vault") && getServer().getPluginManager().isPluginEnabled("Vault")) hook("Vault", () -> Vault.register(this));
         Bukkit.getScheduler().runTaskTimer(this, this::poll, 20, 60);
+        Bukkit.getScheduler().runTaskTimer(this, () -> link.ask(), 60, 100);
         Bukkit.getOnlinePlayers().forEach(this::load);
     }
 
@@ -63,6 +66,7 @@ public final class AreaCoins extends JavaPlugin implements Coins, Listener {
 
     @Override public void onDisable() {
         if (thread == null) return;
+        if (link != null) link.close();
         thread.shutdown();
         try { if (!thread.awaitTermination(8, TimeUnit.SECONDS)) getLogger().warning("The database didn't answer in time."); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
@@ -123,6 +127,8 @@ public final class AreaCoins extends JavaPlugin implements Coins, Listener {
         return f;
     }
 
+    void main(Runnable r) { if (isEnabled()) Bukkit.getScheduler().runTask(this, r); }
+
     /** For the console, RCON and Vault, which need the answer at once. If it takes too long it's called off, unless it has already begun. */
     <T> T now(Callable<T> work) throws Exception {
         AtomicInteger state = new AtomicInteger();
@@ -160,6 +166,7 @@ public final class AreaCoins extends JavaPlugin implements Coins, Listener {
         run(() -> s.poll(here, balances)).whenComplete((news, e) -> {
             polling = false;
             if (e != null) return;
+            run(() -> s.setting("website")).thenAccept(link::set);
             balances.forEach(this::update);
             for (Storage.News n : news) { Player p = Bukkit.getPlayer(n.player()); if (p != null && n.change() > 0) tell(p, n.change(), n.reason()); }
         });
@@ -244,6 +251,22 @@ public final class AreaCoins extends JavaPlugin implements Coins, Listener {
         UUID id = p == null ? null : p.getUniqueId();
         Storage s = storage;
         return after(now(() -> s.giveByName(name, id, check(amount), reason, ref)), amount, reason);
+    }
+
+    /** Coins from the website. Something with the same ref is only paid once. */
+    CompletableFuture<Storage.Result> giveOnce(String name, long amount, String reason, String ref) {
+        Player p = Bukkit.getPlayerExact(name);
+        UUID id = p == null ? null : p.getUniqueId();
+        Storage s = storage;
+        return run(() -> s.giveByName(name, id, check(amount), reason, ref)).thenApply(r -> after(r, amount, reason));
+    }
+
+    Link link() { return link; }
+
+    void linkNow(String both) throws Exception {
+        Storage s = storage;
+        now(() -> s.setting("website", both));
+        link.set(both);
     }
 
     Storage.Result takeNow(UUID p, long amount, String reason) throws Exception {

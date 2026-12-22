@@ -22,3 +22,10 @@ vote-url: "https://areasurvival.cedlabs.net/vote"
 # true: also offer coins to plugins that use Vault, such as most shop plugins.
 # Leave it off where Vault already has another currency, like Prison or Survival money.
 vault: false
+
+# What the website may do. It's connected with "coins link", see the README.
+website:
+  # LuckPerms groups it can give and take. Anything else is refused, so nobody can make themselves an admin through it.
+  ranks: [premium, elite, ultra]
+  # Most coins it can give at once
+  max-coins: 100
