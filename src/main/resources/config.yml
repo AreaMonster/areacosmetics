@@ -34,6 +34,17 @@ ranks:
 # Shown when someone clicks something they don't have. Leave empty to hide it.
 shop-url: "https://areasurvival.cedlabs.net/shop"
 
+# What single items cost in coins, by the rank they belong to. Bought items are kept for good, also without a rank.
+# Needs the AreaCoins plugin and LuckPerms. 0: not for coins.
+coin-prices:
+  hats: {premium: 150, elite: 300, ultra: 600}
+  trails: {premium: 150, elite: 300, ultra: 600}
+  pets: {elite: 450, ultra: 900}
+  beam: {ultra: 600}
+  messages: {elite: 150, ultra: 300}
+  # Different prices for single items, for example  hat.crown: 800
+  items: {}
+
 # The resource pack with the 3D hats and pets. Players without it (declined, Bedrock, old versions)
 # see a normal helmet or a vanilla animal instead.
 pack:

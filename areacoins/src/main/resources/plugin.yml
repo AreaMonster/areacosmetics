@@ -1,0 +1,19 @@
+name: AreaCoins
+version: '${project.version}'
+main: dev.areasurvival.coins.AreaCoins
+api-version: '26.2'
+author: AreaMonster
+description: One coin balance per player for the whole AreaSurvival network.
+softdepend: [Vault, PlaceholderAPI]
+
+commands:
+  coins:
+    description: See your coins
+    aliases: [coin]
+  vote:
+    description: Vote for the server and get coins
+
+permissions:
+  areacoins.admin:
+    description: Give, take and look up coins
+    default: op

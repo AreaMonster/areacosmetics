@@ -20,9 +20,23 @@ Paper 26.2 or newer, Java 25. LuckPerms is needed for ranks and to carry choices
 A higher rank also has everything below it. Ranks are the LuckPerms groups `premium`, `elite` and `ultra`; no extra
 permissions are needed. Which rank has what can be changed in game.
 
+## Coins
+
+With [AreaCoins](areacoins/README.md) (in this repository) on the server, every item also has a price in coins. Bought
+items are kept for good and work without a rank. Prices are under `coin-prices` in `config.yml`; 0 means an item isn't sold.
+
+| | Premium items | Elite items | Ultra items |
+|---|---|---|---|
+| Hats, trails | 150 | 300 | 600 |
+| Pets | | 450 | 900 |
+| Join beam | | | 600 |
+| Join message | | 150 | 300 |
+
+`/hat` with any block costs 150. Without AreaCoins nothing has a price and the menus only mention the ranks.
+
 ## Setup
 
-1. Put `release/AreaCosmetics-1.0.0.jar` into `plugins/` of the lobby, PvP lobby, Freebuild, Festivals and Prison, and restart.
+1. Put `release/AreaCosmetics-1.1.0.jar` into `plugins/` of the lobby, PvP lobby, Freebuild, Festivals and Prison, and restart.
 2. In `plugins/AreaCosmetics/config.yml` set `server:` to `lobby`, `pvp`, `freebuild`, `festivals` or `prison`.
    Everything else can stay the same on all of them. Then `/cosmetics admin reload`.
 3. All servers have to use the same LuckPerms database. For live updates between them, LuckPerms also needs a
@@ -69,6 +83,7 @@ Permissions: `areacosmetics.use` (everyone), `areacosmetics.admin` (op), and one
 
 ## Building
 
-    mvn package                      # plugin, needs JDK 25
+    mvn -f areacoins install         # coins, needs JDK 25
+    mvn package                      # plugin
     python3 tools/make_pack.py       # models, textures, pets.json and dist/AreaCosmetics-pack.zip, needs Pillow
-    cp target/AreaCosmetics-*.jar dist/AreaCosmetics-pack.zip release/
+    cp target/AreaCosmetics-*.jar areacoins/target/AreaCoins-*.jar dist/AreaCosmetics-pack.zip release/

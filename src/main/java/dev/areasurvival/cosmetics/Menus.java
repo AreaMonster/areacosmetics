@@ -42,6 +42,8 @@ final class Menus {
         boolean hides = plugin.wardrobe().hidesOthers(p);
         m.set(21, Menu.item(ItemStack.of(hides ? Material.GRAY_DYE : Material.LIME_DYE), hides ? "<white>Others' cosmetics: hidden" : "<white>Others' cosmetics: shown",
                 List.of("<gray>Hats, trails, pets and beams", "<gray>of other players.", "", "<#8fd6a6>Click to change"), false), k -> { plugin.wardrobe().hideOthers(p, !hides); main(p); });
+        if (plugin.shop().open()) m.set(22, Menu.item(ItemStack.of(Material.SUNFLOWER), "<#ffc23d>" + Shop.amount(plugin.shop().coins(p)),
+                List.of("<gray>Buy single items with coins.", "<gray>You get some for voting.", "", "<#8fd6a6>Click to vote"), false), k -> { p.closeInventory(); p.performCommand("areacoins:vote"); });
         m.set(23, Menu.item(ItemStack.of(Material.BARRIER), "<white>Take everything off", List.of("<#8fd6a6>Click to clear your choices"), false), k -> {
             for (CosmeticType t : types) if (plugin.wardrobe().pick(p, t) != null) plugin.wardrobe().pick(p, t, null);
             main(p);
@@ -85,20 +87,24 @@ final class Menus {
             List<String> lore = new ArrayList<>();
             if (t == MESSAGE) lore.add(c.data().replace("<player>", p.getName()));
             lore.add("<gray>Included in " + plugin.catalog().rankName(plugin.catalog().rank(c)));
+            long price = owns ? 0 : plugin.shop().price(c);
+            if (price > 0) lore.add("<gray>or <#ffc23d>" + Shop.amount(price));
             lore.add("");
-            lore.add(!owns ? "<#ff9a90>You don't have this yet" : on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to use");
+            lore.add(!owns ? locked(p, price) : on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to use");
             m.set(GRID[i++], Menu.item(icon(p, c), (owns ? "<white>" : "<gray>") + c.name(), lore, on), k -> {
-                if (!owns) { locked(p, c); return; }
+                if (!owns) { if (price > 0 && plugin.shop().coins(p) >= price) confirm(p, c); else locked(p, c); return; }
                 plugin.wardrobe().pick(p, t, on ? null : c.id());
                 if (!on) preview(p, c);
                 category(p, t);
             });
         }
         if (t == HAT && i < GRID.length) {
+            long blockPrice = plugin.shop().blockHatPrice();
             boolean owns = plugin.catalog().ownsBlockHat(p), on = owns && pick != null && pick.startsWith(Hats.BLOCK);
             m.set(GRID[i], Menu.item(on ? hatIcon(p) : ItemStack.of(Material.GRASS_BLOCK), (owns ? "<white>" : "<gray>") + "Any block", List.of(
-                    "<gray>Hold a block and type <white>/hat", "",
-                    !owns ? "<#ff9a90>You don't have this yet" : on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to wear the block in your hand"), on), k -> {
+                    "<gray>Hold a block and type <white>/hat", !owns && blockPrice > 0 ? "<gray>Costs <#ffc23d>" + Shop.amount(blockPrice) : "",
+                    !owns ? locked(p, blockPrice) : on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to wear the block in your hand"), on), k -> {
+                if (!owns && blockPrice > 0 && plugin.shop().coins(p) >= blockPrice) { confirmBlockHat(p); return; }
                 if (on) plugin.wardrobe().pick(p, HAT, null); else plugin.commands().blockHat(p);
                 category(p, HAT);
             });
@@ -116,7 +122,35 @@ final class Menus {
 
     void locked(Player p, Cosmetic c) {
         p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASS, SoundCategory.MASTER, .6f, .8f);
-        Text.sendLink(p, "<white>" + c.name() + "</white> comes with " + plugin.catalog().rankName(plugin.catalog().rank(c)) + "<gray>.", plugin.getConfig().getString("shop-url"));
+        long price = plugin.shop().price(c);
+        Text.sendLink(p, "<white>" + c.name() + "</white>: " + plugin.catalog().rankName(plugin.catalog().rank(c)) + "<gray> has it" + (price > 0 ? ", or it costs " + Shop.amount(price) + ". You have " + Shop.amount(plugin.shop().coins(p)) : "") + ".",
+                plugin.getConfig().getString("shop-url"), price > 0 && plugin.shop().coins(p) >= price ? "/cosmetics buy " + c.key() : null);
+    }
+
+    private String locked(Player p, long price) {
+        long has = plugin.shop().coins(p);
+        return price < 1 ? "<#ff9a90>You don't have this yet" : has >= price ? "<#8fd6a6>Click to buy" : "<#ff9a90>You need " + Shop.amount(price - has) + " more";
+    }
+
+    void confirm(Player p, Cosmetic c) {
+        if (plugin.shop().price(c) > 0) confirm(p, icon(p, c), c.name(), plugin.shop().price(c), () -> plugin.shop().buy(p, c), () -> category(p, c.type()));
+    }
+
+    void confirmBlockHat(Player p) {
+        if (plugin.shop().blockHatPrice() > 0) confirm(p, ItemStack.of(Material.GRASS_BLOCK), "/hat with any block", plugin.shop().blockHatPrice(), () -> plugin.shop().buyBlockHat(p), () -> category(p, HAT));
+    }
+
+    private void confirm(Player p, ItemStack icon, String name, long price, Runnable yes, Runnable no) {
+        long has = plugin.shop().coins(p), opened = System.currentTimeMillis();
+        Menu m = new Menu(3, "<dark_green>Buy with coins?");
+        m.set(11, has >= price
+                ? Menu.item(ItemStack.of(Material.LIME_CONCRETE), "<#8fd6a6>Buy for " + Shop.amount(price), List.of("<gray>You have " + Shop.amount(has) + ",", "<gray>so " + Shop.amount(has - price) + " will be left."), false)
+                : Menu.item(ItemStack.of(Material.GRAY_CONCRETE), "<#ff9a90>You need " + Shop.amount(price - has) + " more", List.of("<gray>/vote gets you coins."), false), has >= price ? k -> {
+            if (System.currentTimeMillis() - opened > 600) yes.run(); // so a double click in the list doesn't buy straight away
+        } : null);
+        m.set(13, Menu.item(icon, "<white>" + name, List.of("<gray>Yours for good, on every server."), false), null);
+        m.set(15, Menu.item(ItemStack.of(Material.RED_CONCRETE), "<white>Back", List.of(), false), k -> no.run());
+        m.open(p);
     }
 
     // ------------------------------------------------------------------ admins

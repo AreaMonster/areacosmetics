@@ -1,0 +1,24 @@
+# AreaCoins. The same file works on every server.
+# After a change: /coins reload
+
+# Where the balances are.
+#   auto   the MySQL/MariaDB database that LuckPerms uses on this server (read from plugins/LuckPerms/config.yml).
+#          If LuckPerms has none, a file, and then coins only count on this one server.
+#   mysql  the database below
+#   file   a file on this server
+storage: auto
+
+mysql:
+  address: "127.0.0.1:3306"
+  database: areacoins
+  username: ""
+  password: ""
+
+# Every table starts with this.
+table-prefix: areacoins_
+
+vote-url: "https://areasurvival.cedlabs.net/vote"
+
+# true: also offer coins to plugins that use Vault, such as most shop plugins.
+# Leave it off where Vault already has another currency, like Prison or Survival money.
+vault: false

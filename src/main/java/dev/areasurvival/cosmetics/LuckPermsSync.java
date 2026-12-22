@@ -7,6 +7,7 @@ import net.luckperms.api.event.user.UserDataRecalculateEvent;
 import net.luckperms.api.model.PermissionHolder;
 import net.luckperms.api.model.group.Group;
 import net.luckperms.api.model.user.User;
+import net.luckperms.api.node.Node;
 import net.luckperms.api.node.NodeType;
 import net.luckperms.api.node.types.MetaNode;
 import org.bukkit.Bukkit;
@@ -15,6 +16,7 @@ import org.bukkit.entity.Player;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Stores choices as LuckPerms meta, so they follow the player across every server that shares the
@@ -66,6 +68,13 @@ final class LuckPermsSync implements Sync {
         write(u, key, value);
         lp.getUserManager().saveUser(u).thenRun(() -> lp.getMessagingService().ifPresent(m -> m.pushUserUpdate(u)))
                 .exceptionally(e -> { plugin.getLogger().warning("Could not save " + p.getName() + "'s cosmetics: " + e); return null; });
+    }
+
+    @Override public boolean grants() { return true; }
+
+    @Override public CompletableFuture<Void> grant(Player p, String permission) {
+        return lp.getUserManager().modifyUser(p.getUniqueId(), u -> u.data().add(Node.builder(permission).build()))
+                .thenRun(() -> { User u = lp.getUserManager().getUser(p.getUniqueId()); if (u != null) lp.getMessagingService().ifPresent(m -> m.pushUserUpdate(u)); });
     }
 
     @Override public Map<String, String> loadOverrides() { return read(lp.getGroupManager().getGroup(GROUP)); }

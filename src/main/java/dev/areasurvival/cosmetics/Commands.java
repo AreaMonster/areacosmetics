@@ -33,6 +33,12 @@ final class Commands implements TabExecutor {
             case "pet" -> { if (a.length > 0) choose(p, CosmeticType.PET, a[0]); else plugin.menus().category(p, CosmeticType.PET); }
             default -> {
                 if (a.length == 0) { plugin.menus().main(p); break; }
+                if (a[0].equalsIgnoreCase("buy") && a.length > 1) {
+                    if (a[1].equalsIgnoreCase("hat.block")) { if (!plugin.catalog().ownsBlockHat(p)) plugin.menus().confirmBlockHat(p); break; }
+                    Cosmetic c = plugin.catalog().all().stream().filter(x -> x.key().equalsIgnoreCase(a[1])).findFirst().orElse(null);
+                    if (c != null && plugin.catalog().enabled(c) && !plugin.catalog().owns(p, c)) plugin.menus().confirm(p, c);
+                    break;
+                }
                 CosmeticType t = CosmeticType.of(a[0]);
                 if (t == null) { Text.send(p, "Type <white>/cosmetics</white> to open the menu."); break; }
                 if (a.length > 1) choose(p, t, a[1]); else plugin.menus().category(p, t);
@@ -44,7 +50,9 @@ final class Commands implements TabExecutor {
     void blockHat(Player p) {
         ItemStack hand = p.getInventory().getItemInMainHand();
         if (!plugin.catalog().ownsBlockHat(p)) {
-            Text.sendLink(p, "<white>/hat</white> comes with " + plugin.catalog().rankName(plugin.catalog().ranks().getFirst()) + "<gray>.", plugin.getConfig().getString("shop-url"));
+            long price = plugin.shop().blockHatPrice();
+            Text.sendLink(p, "<white>/hat</white> with any block comes with " + plugin.catalog().rankName(plugin.catalog().ranks().getFirst()) + (price > 0 ? "<gray> or costs " + Shop.amount(price) : "<gray>") + ".",
+                    plugin.getConfig().getString("shop-url"), price > 0 ? "/cosmetics buy hat.block" : null);
             return;
         }
         if (hand.isEmpty()) { Text.send(p, "Hold a block first, then type <white>/hat</white>."); return; }

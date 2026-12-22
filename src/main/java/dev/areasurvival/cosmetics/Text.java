@@ -20,9 +20,11 @@ final class Text {
 
     static void send(CommandSender to, String s, TagResolver... r) { to.sendMessage(mm(PREFIX + s, r)); }
 
-    static void sendLink(CommandSender to, String s, String url) {
+    /** @param buy command that opens the "buy with coins" window, or null */
+    static void sendLink(CommandSender to, String s, String url, String buy) {
         Component c = mm(PREFIX + s);
         if (url != null && !url.isBlank()) c = c.append(mm(" <#ffc23d><u>Open the shop</u>").clickEvent(ClickEvent.openUrl(url)));
+        if (buy != null) c = c.append(mm(" <#8fd6a6><u>Buy it with coins</u>").clickEvent(ClickEvent.runCommand(buy)));
         to.sendMessage(c);
     }
 }

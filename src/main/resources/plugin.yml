@@ -4,7 +4,7 @@ main: dev.areasurvival.cosmetics.AreaCosmetics
 api-version: '26.2'
 author: AreaMonster
 description: Hats, trails, pets, join beams and join messages for the AreaSurvival network.
-softdepend: [LuckPerms, floodgate, ViaVersion]
+softdepend: [LuckPerms, AreaCoins, floodgate, ViaVersion]
 
 commands:
   cosmetics:

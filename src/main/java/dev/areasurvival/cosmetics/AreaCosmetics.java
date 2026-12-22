@@ -31,6 +31,7 @@ public final class AreaCosmetics extends JavaPlugin implements Listener {
     private JoinEffects joinEffects;
     private Menus menus;
     private Commands commands;
+    private Shop shop;
     private Set<CosmeticType> allowed = EnumSet.noneOf(CosmeticType.class);
 
     @Override public void onEnable() {
@@ -52,6 +53,7 @@ public final class AreaCosmetics extends JavaPlugin implements Listener {
             throw new IllegalStateException("pets.json is missing from the jar", e);
         }
         joinEffects = new JoinEffects(this);
+        shop = new Shop(this);
         menus = new Menus(this);
         commands = new Commands(this);
         for (String c : List.of("cosmetics", "hat", "trail", "pet")) getCommand(c).setExecutor(commands);
@@ -176,4 +178,5 @@ public final class AreaCosmetics extends JavaPlugin implements Listener {
     JoinEffects joinEffects() { return joinEffects; }
     Menus menus() { return menus; }
     Commands commands() { return commands; }
+    Shop shop() { return shop; }
 }
