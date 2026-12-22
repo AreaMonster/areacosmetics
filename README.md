@@ -36,8 +36,8 @@ items are kept for good and work without a rank. Prices are under `coin-prices` 
 
 ## Setup
 
-1. Put `release/AreaCosmetics-1.1.0.jar` into `plugins/` of the lobby, PvP lobby, Freebuild, Festivals and Prison, and restart.
-2. In `plugins/AreaCosmetics/config.yml` set `server:` to `lobby`, `pvp`, `freebuild`, `festivals` or `prison`.
+1. Put `release/AreaCosmetics-1.1.1.jar` into `plugins/` of the lobby, Freebuild, Festivals and Prison, and restart.
+2. In `plugins/AreaCosmetics/config.yml` set `server:` to `lobby`, `freebuild`, `festivals` or `prison`.
    Everything else can stay the same on all of them. Then `/cosmetics admin reload`.
 3. All servers have to use the same LuckPerms database. For live updates between them, LuckPerms also needs a
    messaging service (`messaging-service: sql` works with MySQL or MariaDB). `/cosmetics admin status` shows both.

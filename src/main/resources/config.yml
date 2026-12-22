@@ -9,9 +9,6 @@ servers:
   lobby:
     name: Lobby
     allow: [hats, trails, pets, beam, messages]
-  pvp:
-    name: PvP lobby
-    allow: [hats, trails]
   freebuild:
     name: Freebuild
     allow: [hats, trails, pets]
