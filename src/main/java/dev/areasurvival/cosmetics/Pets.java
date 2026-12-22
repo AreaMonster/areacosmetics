@@ -50,7 +50,7 @@ import java.util.UUID;
  * People without the resource pack see a vanilla baby animal at the same spot instead.
  */
 final class Pets implements Listener {
-    private static final int STEP = 2; // ticks between updates
+    private static final int STEP = PetMotion.STEP;
 
     private final class Pet {
         final Player owner;
@@ -60,7 +60,9 @@ final class Pets implements Listener {
         final Set<UUID> seesModel = new HashSet<>(), seesAnimal = new HashSet<>();
         Mob animal;
         World world;
-        double x, y, z, yaw, walk, pace;
+        final PetMotion motion;
+        /** Catching up needs three updates: no gliding, jump, gliding again. */
+        int jump;
         long noAnimalUntil;
         /** What the clients were last told, so a pet that sits still costs almost nothing. */
         Transformation[] sent = {};
@@ -69,23 +71,49 @@ final class Pets implements Listener {
             this.owner = owner;
             this.kind = kind;
             this.model = model;
-            place();
+            this.motion = new PetMotion(model, new Terrain(), new java.util.Random());
+            place(true);
         }
 
-        /** Next to the owner, on the side that is free. */
-        void place() {
+        /** Behind the owner or beside them, wherever there is room. False if there is no floor for it. */
+        boolean place(boolean must) {
             Location o = owner.getLocation();
             world = o.getWorld();
-            double[] s = spot(o, 1);
-            x = s[0]; z = s[1];
-            y = ground(x, o.getY(), z, o.getY());
-            yaw = o.getYaw();
+            Terrain t = new Terrain();
+            double floor = o.getY();
+            if (!hovering()) {
+                RayTraceResult hit = loaded(o.getX(), o.getZ()) ? world.rayTraceBlocks(o.clone().add(0, .3, 0), new Vector(0, -1, 0), 24, FluidCollisionMode.ALWAYS, true) : null;
+                if (hit != null) floor = hit.getHitPosition().getY(); else if (!must) return false;
+            }
+            for (int side : new int[]{150, -150, 180, 90, -90, 30, -30}) {
+                double a = Math.toRadians(o.getYaw() + side), x = o.getX() - Math.sin(a) * 1.7, z = o.getZ() + Math.cos(a) * 1.7, f = t.floor(x, floor, z);
+                if (Math.abs(f - floor) > 1.3 || !t.clear(o.getX(), floor + .6, o.getZ(), x, f + .6, z)) continue;
+                motion.put(x, f, z, Math.toDegrees(Math.atan2(-(o.getX() - x), o.getZ() - z)));
+                return true;
+            }
+            motion.put(o.getX(), floor, o.getZ(), o.getYaw());
+            return true;
         }
 
-        double[] spot(Location o, int side) {
-            double a = Math.toRadians(o.getYaw());
-            double back = -.7, right = 1.25 * side;
-            return new double[]{o.getX() - Math.sin(a) * back - Math.cos(a) * right, o.getZ() + Math.cos(a) * back - Math.sin(a) * right};
+        boolean loaded(double x, double z) { return world.isChunkLoaded((int) Math.floor(x) >> 4, (int) Math.floor(z) >> 4); }
+
+        private final class Terrain implements PetMotion.Ground {
+            @Override public double floor(double x, double y, double z) {
+                if (!loaded(x, z)) return y;
+                Location top = new Location(world, x, y + 1.4, z);
+                if (!top.getBlock().isPassable()) {
+                    RayTraceResult low = world.rayTraceBlocks(new Location(world, x, y + .9, z), new Vector(0, -1, 0), 1.2, FluidCollisionMode.ALWAYS, true); // under a low ceiling
+                    return low == null || !new Location(world, x, y + .9, z).getBlock().isPassable() ? Double.POSITIVE_INFINITY : low.getHitPosition().getY();
+                }
+                RayTraceResult hit = world.rayTraceBlocks(top, new Vector(0, -1, 0), 6.4, FluidCollisionMode.ALWAYS, true);
+                return hit == null ? y - 5 : hit.getHitPosition().getY();
+            }
+
+            @Override public boolean clear(double x, double y, double z, double tx, double ty, double tz) {
+                Vector way = new Vector(tx - x, ty - y, tz - z);
+                double d = way.length();
+                return d < .01 || loaded(tx, tz) && world.rayTraceBlocks(new Location(world, x, y, z), way.multiply(1 / d), d, FluidCollisionMode.NEVER, true) == null;
+            }
         }
 
         boolean intact() {
@@ -100,7 +128,7 @@ final class Pets implements Listener {
             for (PetModel.Part p : model.parts()) {
                 ItemStack it = ItemStack.of(Material.PAPER);
                 it.setData(DataComponentTypes.ITEM_MODEL, Key.key("areacosmetics", "pet/" + model.id() + "_" + p.id()));
-                parts.add(world.spawn(new Location(world, x, y, z), ItemDisplay.class, CreatureSpawnEvent.SpawnReason.CUSTOM, d -> {
+                parts.add(world.spawn(new Location(world, motion.x, motion.y, motion.z), ItemDisplay.class, CreatureSpawnEvent.SpawnReason.CUSTOM, d -> {
                     d.setItemStack(it);
                     d.setPersistent(false);
                     d.setVisibleByDefault(false);
@@ -132,80 +160,38 @@ final class Pets implements Listener {
         }
 
         void move() {
-            Location o = owner.getLocation();
-            double dx = o.getX() - x, dz = o.getZ() - z, far = Math.hypot(dx, dz);
-            if (far > 14 || Math.abs(o.getY() - y) > 12) {
-                place();
-                Location to = new Location(world, x, y, z);
-                parts.getFirst().setTeleportDuration(0);
-                parts.getFirst().teleport(to);
-                parts.getFirst().setTeleportDuration(STEP + 1);
+            ItemDisplay body = parts.getFirst();
+            if (jump == 1) {
+                Location to = new Location(world, motion.x, motion.y, motion.z);
+                body.teleport(to);
                 if (animal != null) animal.teleport(to);
+                pose(step * STEP / 20.0, 0);
+                jump = 2;
                 return;
             }
-            double[] a = spot(o, 1), b = spot(o, -1);
-            double[] to = Math.hypot(a[0] - x, a[1] - z) <= Math.hypot(b[0] - x, b[1] - z) ? a : b;
-            double tx = to[0] - x, tz = to[1] - z, d = Math.hypot(tx, tz);
-            // Stay put while the owner only looks around; set off once they walk away.
-            boolean go = pace > .05 ? d > .25 : far > 2.6 || far < .55;
-            double speed = go ? Math.min(d, Math.min(1.1, .1 + d * .22)) : 0;
-            if (speed > 0) { x += tx / d * speed; z += tz / d * speed; }
-            double beforeY = y, beforeYaw = yaw;
-            pace += ((speed > 0 ? Math.min(1, speed / .35) : 0) - pace) * .4;
-            if (pace < .02) pace = 0;
-            walk += speed * 5.2 + (hovering() ? 0 : pace * .15);
-            y += (ground(x, y, z, o.getY()) - y) * (hovering() ? .25 : .55);
-
-            double want = speed > .03 ? Math.toDegrees(Math.atan2(-tx, tz)) : far > .4 ? Math.toDegrees(Math.atan2(-dx, dz)) : yaw;
-            yaw += wrap(want - yaw) * (speed > .03 ? .35 : .15);
-
-            if (speed == 0 && Math.abs(y - beforeY) < .001 && Math.abs(yaw - beforeYaw) < .05) return;
-            Location at = new Location(world, x, y, z);
-            parts.getFirst().teleport(at);
+            if (jump == 2) { body.setTeleportDuration(STEP + 1); jump = 0; }
+            Location o = owner.getLocation();
+            if (motion.lost() || Math.hypot(o.getX() - motion.x, o.getZ() - motion.z) > 14 || Math.abs(o.getY() - motion.y) > 10) {
+                if (place(false)) { body.setTeleportDuration(0); jump = 1; return; }
+                if (Math.hypot(o.getX() - motion.x, o.getZ() - motion.z) > 30) return; // waits there until the owner is near the ground again
+            }
+            if (!motion.step(o.getX(), o.getY(), o.getZ(), o.getY() + owner.getEyeHeight())) return;
+            Location at = new Location(world, motion.x, motion.y, motion.z);
+            body.teleport(at);
             if (animal != null && animal.isValid()) {
-                at.setYaw((float) yaw);
-                at.setY(y + model.hover());
+                at.setYaw((float) motion.yaw);
+                at.setY(motion.y + model.hover());
                 animal.teleport(at);
-                animal.setRotation((float) yaw, 0);
+                animal.setRotation((float) motion.yaw, 0);
             }
         }
 
         boolean hovering() { return model.hover() > 0; }
 
-        /** The floor under a spot, looking down from a bit above it. In the air pets float next to their owner. */
-        double ground(double px, double from, double pz, double ownerY) {
-            World w = owner.getWorld();
-            if (!w.isChunkLoaded((int) Math.floor(px) >> 4, (int) Math.floor(pz) >> 4)) return ownerY;
-            Location top = new Location(w, px, Math.max(from, ownerY) + 1.3, pz);
-            if (!top.getBlock().isPassable()) return ownerY;
-            RayTraceResult hit = w.rayTraceBlocks(top, new Vector(0, -1, 0), 5, FluidCollisionMode.ALWAYS, true);
-            return hit == null ? ownerY : hit.getHitPosition().getY();
-        }
-
         void pose(double t, int ticks) {
-            Quaternionf turn = new Quaternionf().rotationY((float) -Math.toRadians(yaw));
-            double w = Math.sin(walk), idle = 1 - pace;
-            float bob = (float) (hovering() ? model.hover() + Math.sin(t * 2.1) * .06 : Math.abs(w) * .045 * pace);
+            motion.pose(t);
             for (int i = 0; i < parts.size(); i++) {
-                PetModel.Part p = model.parts().get(i);
-                float side = Math.signum(p.joint().x);
-                Quaternionf r = new Quaternionf();
-                boolean leg = false;
-                switch (p.role()) {
-                    case "body" -> r.rotateZ((float) (w * .05 * pace)).rotateX((float) (hovering() ? pace * .18 : 0));
-                    case "head" -> r.rotateY((float) (Math.sin(t * .7) * .3 * idle)).rotateX((float) (Math.sin(t * 1.9) * .05 + Math.abs(w) * .06 * pace));
-                    case "leg_a" -> { r.rotateX((float) (w * model.swing() * pace)); leg = true; }
-                    case "leg_b" -> { r.rotateX((float) (-w * model.swing() * pace)); leg = true; }
-                    case "tail" -> r.rotateY((float) (Math.sin(t * (6 + pace * 5)) * .38)).rotateX((float) (Math.sin(t * 1.7) * .08));
-                    case "wing_l", "wing_r" -> r.rotateZ(side * (float) (hovering()
-                            ? .3 + Math.sin(t * (9 + pace * 5)) * .55 : -.08 - (Math.abs(w) * .35 * pace) - Math.max(0, Math.sin(t * .9) - .9) * 5));
-                    case "arm_l", "arm_r" -> r.rotateX((float) (Math.sin(t * 2.2 + side) * .16 - pace * .35));
-                    case "spin" -> r.rotateY((float) (t * 1.6 % (Math.PI * 2)));
-                    default -> { }
-                }
-                Vector3f at = turn.transform(new Vector3f(p.joint()));
-                at.y += leg && !hovering() ? 0 : bob;
-                Transformation next = new Transformation(at, new Quaternionf(turn).mul(r), new Vector3f(model.scale()), new Quaternionf());
+                Transformation next = new Transformation(motion.at[i], motion.turned[i], new Vector3f(model.scale()), new Quaternionf());
                 if (same(sent[i], next)) continue;
                 sent[i] = next;
                 ItemDisplay d = parts.get(i);
@@ -216,8 +202,10 @@ final class Pets implements Listener {
         }
 
         private static boolean same(Transformation a, Transformation b) {
-            return a != null && a.getTranslation().distanceSquared(b.getTranslation()) < 1e-6
-                    && Math.abs(a.getLeftRotation().dot(b.getLeftRotation())) > .999995f;
+            if (a == null || a.getTranslation().distanceSquared(b.getTranslation()) >= 1e-6) return false;
+            // Not Quaternionf.dot(): Paper builds come with different versions of JOML, and that method isn't the same in all of them
+            Quaternionf p = a.getLeftRotation(), q = b.getLeftRotation();
+            return Math.abs(p.x * q.x + p.y * q.y + p.z * q.z + p.w * q.w) > .999995f;
         }
 
         /** Works out who sees the model, who sees the animal, and who sees nothing. */
@@ -253,7 +241,7 @@ final class Pets implements Listener {
             EntityType type;
             try { type = EntityType.valueOf(kind.data()); } catch (IllegalArgumentException e) { return null; }
             if (type.getEntityClass() == null || !Mob.class.isAssignableFrom(type.getEntityClass())) return null;
-            Entity e = world.spawn(new Location(world, x, y + model.hover(), z), type.getEntityClass(), CreatureSpawnEvent.SpawnReason.CUSTOM, n -> {
+            Entity e = world.spawn(new Location(world, motion.x, motion.y + model.hover(), motion.z), type.getEntityClass(), CreatureSpawnEvent.SpawnReason.CUSTOM, n -> {
                 Mob m = (Mob) n;
                 m.setVisibleByDefault(false);
                 m.setPersistent(false);
@@ -283,8 +271,6 @@ final class Pets implements Listener {
         this.models = PetModel.load(plugin.getResource("pets.json"));
     }
 
-    private static double wrap(double deg) { return ((deg + 180) % 360 + 360) % 360 - 180; }
-
     /** Makes the pet match what the player picked. */
     void refresh(Player p) {
         Cosmetic want = p.isDead() ? null : plugin.wardrobe().active(p, CosmeticType.PET);
@@ -300,7 +286,7 @@ final class Pets implements Listener {
             pets.put(p.getUniqueId(), now);
         }
         if (now != null) {
-            if (!now.intact()) { now.place(); now.spawn(); }
+            if (!now.intact()) { now.place(true); now.spawn(); }
             now.show();
         }
     }
@@ -315,9 +301,10 @@ final class Pets implements Listener {
             if (!pet.owner.isOnline() || !pet.intact()) continue; // put right by the next refresh
             pet.move();
             if (pet.seesModel.isEmpty()) continue;
-            if (pet.pace > 0) pet.pose(t, STEP + 1);
+            if (pet.jump == 2) continue;
+            if (!pet.motion.resting()) pet.pose(t, STEP + 1);
             else if (pet.hovering()) { if (step % 2 == 0) pet.pose(t, STEP * 2 + 1); }
-            else if (step % 4 == 0) pet.pose(t, STEP * 4 + 1);
+            else if (step % 3 == 0) pet.pose(t, STEP * 3 + 1);
         }
     }
 
