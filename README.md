@@ -21,13 +21,14 @@ permissions are needed. Which rank has what can be changed in game.
 
 ## Setup
 
-1. Put `AreaCosmetics-1.0.0.jar` into `plugins/` of the lobby, PvP lobby, Freebuild, Festivals and Prison, and restart.
+1. Put `release/AreaCosmetics-1.0.0.jar` into `plugins/` of the lobby, PvP lobby, Freebuild, Festivals and Prison, and restart.
 2. In `plugins/AreaCosmetics/config.yml` set `server:` to `lobby`, `pvp`, `freebuild`, `festivals` or `prison`.
    Everything else can stay the same on all of them. Then `/cosmetics admin reload`.
 3. All servers have to use the same LuckPerms database. For live updates between them, LuckPerms also needs a
    messaging service (`messaging-service: sql` works with MySQL or MariaDB). `/cosmetics admin status` shows both.
 
-The resource pack comes from this repository's latest release and is sent on join, next to other packs. Whoever
+The resource pack is `release/AreaCosmetics-pack.zip` in this repository and is sent on join, next to other packs. After
+pushing a new one, run `/cosmetics admin reload` on every server, or players get a download error. Whoever
 doesn't have it (declined, Bedrock, clients before 1.21.4) sees a normal helmet or block instead of the hat, and a
 vanilla baby animal instead of the pet.
 
@@ -67,3 +68,4 @@ Permissions: `areacosmetics.use` (everyone), `areacosmetics.admin` (op), and one
 
     mvn package                      # plugin, needs JDK 25
     python3 tools/make_pack.py       # models, textures, pets.json and dist/AreaCosmetics-pack.zip, needs Pillow
+    cp target/AreaCosmetics-*.jar dist/AreaCosmetics-pack.zip release/

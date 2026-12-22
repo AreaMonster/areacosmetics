@@ -38,7 +38,7 @@ shop-url: "https://areasurvival.cedlabs.net/shop"
 # see a normal helmet or a vanilla animal instead.
 pack:
   # Direct download link to the zip
-  url: "https://github.com/AreaMonster/areacosmetics/releases/latest/download/AreaCosmetics-pack.zip"
+  url: "https://raw.githubusercontent.com/AreaMonster/areacosmetics/main/release/AreaCosmetics-pack.zip"
   # Leave empty: worked out from the download
   sha1: ""
   required: false
