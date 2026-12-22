@@ -1,0 +1,28 @@
+name: AreaCosmetics
+version: '${project.version}'
+main: dev.areasurvival.cosmetics.AreaCosmetics
+api-version: '26.2'
+author: AreaMonster
+description: Hats, trails, pets, join beams and join messages for the AreaSurvival network.
+softdepend: [LuckPerms, floodgate, ViaVersion]
+
+commands:
+  cosmetics:
+    description: Open the cosmetics menu
+    aliases: [cosmetic, cos]
+  hat:
+    description: Wear the block in your hand, or take your hat off
+  trail:
+    description: Pick a particle trail
+    aliases: [trails]
+  pet:
+    description: Pick a pet
+    aliases: [pets]
+
+permissions:
+  areacosmetics.use:
+    description: Open the menu and use the commands
+    default: true
+  areacosmetics.admin:
+    description: Manage cosmetics (/cosmetics admin)
+    default: op

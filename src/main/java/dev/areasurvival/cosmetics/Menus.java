@@ -1,0 +1,159 @@
+package dev.areasurvival.cosmetics;
+
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import net.kyori.adventure.key.Key;
+import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static dev.areasurvival.cosmetics.CosmeticType.*;
+
+final class Menus {
+    private static final int[] GRID = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34, 37, 38, 39, 40, 41, 42, 43};
+
+    private final AreaCosmetics plugin;
+
+    Menus(AreaCosmetics plugin) { this.plugin = plugin; }
+
+    // ------------------------------------------------------------------ players
+
+    void main(Player p) {
+        Menu m = new Menu(4, "<dark_green>Cosmetics");
+        int[] slots = {11, 12, 13, 14, 15};
+        CosmeticType[] types = values();
+        for (int i = 0; i < types.length; i++) {
+            CosmeticType t = types[i];
+            Cosmetic c = plugin.catalog().get(t, plugin.wardrobe().pick(p, t));
+            List<String> lore = new ArrayList<>();
+            lore.add("<gray>Selected: <white>" + selected(p, t));
+            if (!plugin.allowed(t)) lore.add("<#ff9a90>Not shown on this server.");
+            lore.add("<dark_gray>Works in " + plugin.worksIn(t));
+            lore.add("");
+            lore.add("<#8fd6a6>Click to choose");
+            ItemStack icon = c != null && c.modelled() ? icon(p, c) : t == HAT ? hatIcon(p) : ItemStack.of(c != null ? c.icon() : t.icon);
+            m.set(slots[i], Menu.item(icon, "<white>" + t.title, lore, false), k -> category(p, t));
+        }
+        boolean hides = plugin.wardrobe().hidesOthers(p);
+        m.set(21, Menu.item(ItemStack.of(hides ? Material.GRAY_DYE : Material.LIME_DYE), hides ? "<white>Others' cosmetics: hidden" : "<white>Others' cosmetics: shown",
+                List.of("<gray>Hats, trails, pets and beams", "<gray>of other players.", "", "<#8fd6a6>Click to change"), false), k -> { plugin.wardrobe().hideOthers(p, !hides); main(p); });
+        m.set(23, Menu.item(ItemStack.of(Material.BARRIER), "<white>Take everything off", List.of("<#8fd6a6>Click to clear your choices"), false), k -> {
+            for (CosmeticType t : types) if (plugin.wardrobe().pick(p, t) != null) plugin.wardrobe().pick(p, t, null);
+            main(p);
+        });
+        if (p.hasPermission("areacosmetics.admin"))
+            m.set(35, Menu.item(ItemStack.of(Material.COMPARATOR), "<#ffc23d>Manage", List.of("<gray>Only admins see this."), false), k -> admin(p));
+        m.open(p);
+    }
+
+    private ItemStack hatIcon(Player p) {
+        String pick = plugin.wardrobe().pick(p, HAT);
+        Material block = pick != null && pick.startsWith(Hats.BLOCK) ? Material.matchMaterial(pick.substring(Hats.BLOCK.length())) : null;
+        return ItemStack.of(block != null && block.isItem() ? block : HAT.icon);
+    }
+
+    private String selected(Player p, CosmeticType t) {
+        String pick = plugin.wardrobe().pick(p, t);
+        if (pick == null) return "nothing";
+        if (pick.startsWith(Hats.BLOCK)) return pick.substring(Hats.BLOCK.length()).replace('_', ' ');
+        Cosmetic c = plugin.catalog().get(t, pick);
+        return c == null ? "nothing" : c.name();
+    }
+
+    private ItemStack icon(Player p, Cosmetic c) {
+        boolean pack = plugin.pack().has(p);
+        if (c.type() == HAT) return Hats.item(c, pack);
+        ItemStack it = ItemStack.of(c.icon());
+        if (c.type() == PET && pack) it.setData(DataComponentTypes.ITEM_MODEL, Key.key("areacosmetics", "pet/" + c.id()));
+        return it;
+    }
+
+    void category(Player p, CosmeticType t) {
+        List<Cosmetic> list = plugin.catalog().of(t).stream().filter(plugin.catalog()::enabled).toList();
+        int count = list.size() + (t == HAT ? 1 : 0), rows = Math.min(6, 2 + (count + 6) / 7);
+        Menu m = new Menu(rows, "<dark_green>" + t.title);
+        String pick = plugin.wardrobe().pick(p, t);
+        int i = 0;
+        for (Cosmetic c : list) {
+            if (i >= GRID.length) break;
+            boolean owns = plugin.catalog().owns(p, c), on = owns && c.id().equals(pick);
+            List<String> lore = new ArrayList<>();
+            if (t == MESSAGE) lore.add(c.data().replace("<player>", p.getName()));
+            lore.add("<gray>Included in " + plugin.catalog().rankName(plugin.catalog().rank(c)));
+            lore.add("");
+            lore.add(!owns ? "<#ff9a90>You don't have this yet" : on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to use");
+            m.set(GRID[i++], Menu.item(icon(p, c), (owns ? "<white>" : "<gray>") + c.name(), lore, on), k -> {
+                if (!owns) { locked(p, c); return; }
+                plugin.wardrobe().pick(p, t, on ? null : c.id());
+                if (!on) preview(p, c);
+                category(p, t);
+            });
+        }
+        if (t == HAT && i < GRID.length) {
+            boolean owns = plugin.catalog().ownsBlockHat(p), on = owns && pick != null && pick.startsWith(Hats.BLOCK);
+            m.set(GRID[i], Menu.item(on ? hatIcon(p) : ItemStack.of(Material.GRASS_BLOCK), (owns ? "<white>" : "<gray>") + "Any block", List.of(
+                    "<gray>Hold a block and type <white>/hat", "",
+                    !owns ? "<#ff9a90>You don't have this yet" : on ? "<#ffc23d>Selected. Click to take it off" : "<#8fd6a6>Click to wear the block in your hand"), on), k -> {
+                if (on) plugin.wardrobe().pick(p, HAT, null); else plugin.commands().blockHat(p);
+                category(p, HAT);
+            });
+        }
+        m.set(rows * 9 - 5, Menu.item(ItemStack.of(Material.ARROW), "<white>Back", List.of(), false), k -> main(p));
+        m.open(p);
+    }
+
+    private void preview(Player p, Cosmetic c) {
+        p.playSound(p, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.MASTER, .4f, 1.4f);
+        if (c.type() == MESSAGE) plugin.joinEffects().message(p, p, c);
+        else if (!plugin.allowed(c.type())) Text.send(p, "Saved. It shows in " + plugin.worksIn(c.type()) + ", not here.");
+        else if (c.type() == BEAM) Text.send(p, "Saved. You'll see it the next time you join the lobby.");
+    }
+
+    void locked(Player p, Cosmetic c) {
+        p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASS, SoundCategory.MASTER, .6f, .8f);
+        Text.sendLink(p, "<white>" + c.name() + "</white> comes with " + plugin.catalog().rankName(plugin.catalog().rank(c)) + "<gray>.", plugin.getConfig().getString("shop-url"));
+    }
+
+    // ------------------------------------------------------------------ admins
+
+    void admin(Player p) {
+        Menu m = new Menu(4, "<dark_green>Manage cosmetics");
+        int slot = 11;
+        for (CosmeticType t : values()) {
+            boolean on = plugin.allowed(t);
+            m.set(slot++, Menu.item(ItemStack.of(on ? t.icon : Material.GRAY_DYE), "<white>" + t.title, List.of(
+                    "<gray>" + plugin.serverName() + ": " + (on ? "<#8fd6a6>on" : "<#ff9a90>off"), "",
+                    "<gray>Left click: change items and ranks", "<gray>Right click: turn " + (on ? "off" : "on") + " on this server"), false), k -> {
+                if (k.isRightClick()) { plugin.allow(t, !on); admin(p); } else adminList(p, t);
+            });
+        }
+        m.set(22, Menu.item(ItemStack.of(Material.PAINTING), "<white>Resource pack", List.of("<gray>" + plugin.pack().describe()), false), null);
+        m.set(27, Menu.item(ItemStack.of(Material.ARROW), "<white>Back", List.of(), false), k -> main(p));
+        m.open(p);
+    }
+
+    private void adminList(Player p, CosmeticType t) {
+        List<Cosmetic> list = plugin.catalog().of(t);
+        int rows = Math.min(6, 2 + (list.size() + 6) / 7);
+        Menu m = new Menu(rows, "<dark_green>Manage " + t.title.toLowerCase(java.util.Locale.ROOT));
+        int i = 0;
+        for (Cosmetic c : list) {
+            if (i >= GRID.length) break;
+            boolean on = plugin.catalog().enabled(c);
+            m.set(GRID[i++], Menu.item(on ? icon(p, c) : ItemStack.of(Material.GRAY_DYE), "<white>" + c.name(), List.of(
+                    "<gray>Rank: " + plugin.catalog().rankName(plugin.catalog().rank(c)), on ? "<#8fd6a6>On" : "<#ff9a90>Off, nobody can use it",
+                    "<dark_gray>" + c.permission(), "", "<gray>Left click: next rank", "<gray>Right click: turn " + (on ? "off" : "on"), "<dark_gray>Counts on every server"), false), k -> {
+                if (k.isRightClick()) plugin.catalog().toggle(c); else plugin.catalog().nextRank(c);
+                plugin.refreshAll();
+                adminList(p, t);
+            });
+        }
+        m.set(rows * 9 - 5, Menu.item(ItemStack.of(Material.ARROW), "<white>Back", List.of(), false), k -> admin(p));
+        m.open(p);
+    }
+}

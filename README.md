@@ -1,0 +1,69 @@
+# AreaCosmetics
+
+Hats, particle trails, pets, join beams and join messages for the AreaSurvival network.
+Paper 26.2 or newer, Java 25. LuckPerms is needed for ranks and to carry choices between servers.
+
+![Hats](docs/hats.png)
+![Pets](docs/pets.png)
+
+## What each rank gets
+
+| | Premium | Elite | Ultra |
+|---|---|---|---|
+| Hats | Party hat, Miner's helmet, `/hat` with any block | Blossom crown, Headphones, Wizard hat, Fox ears | Crown, Halo, Laser visor, Mini beacon |
+| Trails | Gold sparkles | Cherry petals, Flames | Stars, Galaxy, Rainbow, Music notes, Snowfall, Hearts, Soul fire |
+| Pets | | Fox, Penguin, Corgi | Baby dragon, Little robot, Blossom wisp |
+| Join beam | | | Six colours |
+| Join message | | Four | Two more |
+
+A higher rank also has everything below it. Ranks are the LuckPerms groups `premium`, `elite` and `ultra`; no extra
+permissions are needed. Which rank has what can be changed in game.
+
+## Setup
+
+1. Put `AreaCosmetics-1.0.0.jar` into `plugins/` of the lobby, PvP lobby, Freebuild, Festivals and Prison, and restart.
+2. In `plugins/AreaCosmetics/config.yml` set `server:` to `lobby`, `pvp`, `freebuild`, `festivals` or `prison`.
+   Everything else can stay the same on all of them. Then `/cosmetics admin reload`.
+3. All servers have to use the same LuckPerms database. For live updates between them, LuckPerms also needs a
+   messaging service (`messaging-service: sql` works with MySQL or MariaDB). `/cosmetics admin status` shows both.
+
+The resource pack comes from this repository's latest release and is sent on join, next to other packs. Whoever
+doesn't have it (declined, Bedrock, clients before 1.21.4) sees a normal helmet or block instead of the hat, and a
+vanilla baby animal instead of the pet.
+
+## Commands
+
+| Command | |
+|---|---|
+| `/cosmetics` | Menu |
+| `/hat` | Wear the block in your hand; with an empty hand it takes the hat off |
+| `/trail [name]`, `/pet [name]` | Pick directly, `off` to stop |
+| `/cosmetics admin` | Switch categories on or off on this server, change ranks, turn single items off |
+| `/cosmetics admin give\|take <player> <item>` | Single items without a rank, for example `pet.fox` |
+| `/cosmetics admin clear <player>` | Take everything off someone |
+| `/cosmetics admin beam <colour>` | Try a join beam |
+| `/cosmetics admin status`, `reload` | |
+
+Essentials also has a `/hat`. If that one answers, add this to `commands.yml`:
+
+```yaml
+aliases:
+  hat:
+  - areacosmetics:hat $1-
+```
+
+Permissions: `areacosmetics.use` (everyone), `areacosmetics.admin` (op), and one per item such as
+`areacosmetics.pet.fox` or `areacosmetics.hat.block`.
+
+## Good to know
+
+- Hats are only shown to clients and never exist as items, so they can't be dropped, traded or duplicated, and they
+  give no protection. A real helmet always stays visible unless `cover-real-helmets` is on.
+- Pets have no hitbox, aren't saved with the world and can't be hurt.
+- Cosmetics are hidden for vanished, invisible and spectating players. Everyone can hide other players' cosmetics.
+- Choices and admin changes are stored as LuckPerms meta (`areacosmetics.*`).
+
+## Building
+
+    mvn package                      # plugin, needs JDK 25
+    python3 tools/make_pack.py       # models, textures, pets.json and dist/AreaCosmetics-pack.zip, needs Pillow

@@ -1,0 +1,83 @@
+# AreaCosmetics. Use the same file on every server and only change `server`.
+# After a change: /cosmetics admin reload
+
+# Which server is this? One of the names under `servers`.
+server: lobby
+
+# What works where. Possible: hats, trails, pets, beam, messages
+servers:
+  lobby:
+    name: Lobby
+    allow: [hats, trails, pets, beam, messages]
+  pvp:
+    name: PvP lobby
+    allow: [hats, trails]
+  freebuild:
+    name: Freebuild
+    allow: [hats, trails, pets]
+  festivals:
+    name: Festivals
+    allow: [hats, trails, pets]
+  prison:
+    name: Prison
+    allow: [hats, trails]
+
+# Worlds on this server where nothing is shown.
+disabled-worlds: []
+
+# Paid ranks, lowest first. The key is the LuckPerms group. A higher rank also has everything below it.
+ranks:
+  premium: "<#ffb52b>Premium"
+  elite: "<#4fe3ee>Elite"
+  ultra: "<#ee7dff>Ultra"
+
+# Shown when someone clicks something they don't have. Leave empty to hide it.
+shop-url: "https://areasurvival.cedlabs.net/shop"
+
+# The resource pack with the 3D hats and pets. Players without it (declined, Bedrock, old versions)
+# see a normal helmet or a vanilla animal instead.
+pack:
+  # Direct download link to the zip
+  url: "https://github.com/AreaMonster/areacosmetics/releases/latest/download/AreaCosmetics-pack.zip"
+  # Leave empty: worked out from the download
+  sha1: ""
+  required: false
+  prompt: "<gray>This adds the 3D hats and pets."
+  # 769 = Minecraft 1.21.4, the first version that can show them
+  min-client-protocol: 769
+
+hats:
+  # false: a real helmet always stays visible, so nobody can hide their armour in PvP
+  cover-real-helmets: false
+  # Can the player see their own hat (third person, inventory)?
+  show-to-self: true
+  # Not allowed with /hat
+  blocked-blocks: [BARRIER, LIGHT, STRUCTURE_VOID, COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK, STRUCTURE_BLOCK, JIGSAW]
+
+pets:
+  # How far away others can see them, in blocks
+  view-distance: 40
+
+# Seconds before someone's beam or join message can show again on this server
+join-cooldown: 60
+
+# <player> is the name. `rank` is the lowest rank that can pick it.
+join-messages:
+  beam:
+    rank: elite
+    text: "<#8cebf4>✦ <white><player></white> rode in on a beam of light."
+  petals:
+    rank: elite
+    text: "<#f7a9cc>❀ <white><player></white> drifted in with the cherry petals."
+  party:
+    rank: elite
+    text: "<#ffc23d>♫ <white><player></white> is here. Now it's a party!"
+  portal:
+    rank: elite
+    text: "<#d3a4fb>◎ <white><player></white> stepped out of a portal."
+  sky:
+    rank: ultra
+    text: "<#ffe08a>☀ <white><player></white> dropped out of the sky and landed it."
+  legend:
+    rank: ultra
+    text: "<gradient:#ee7dff:#8cebf4>★ <player> has entered the lobby. ★</gradient>"

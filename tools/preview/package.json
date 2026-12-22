@@ -1,0 +1,1 @@
+{"name":"areacosmetics-preview","private":true,"type":"module","scripts":{"build":"esbuild view.js --bundle --minify --format=iife --outfile=view.bundle.js"},"dependencies":{"esbuild":"^0.28.2","three":"^0.188.0"}}
